@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.mimictap.app.R
 import dev.mimictap.app.model.CardFaceStyle
+import dev.mimictap.app.ui.theme.GlassTokens
+import dev.mimictap.app.ui.theme.LocalLiquidGlass
 import java.io.File
 
 @Composable
@@ -96,6 +98,7 @@ fun CardFaceView(
         label = "cardHeight",
     )
     val shape = RoundedCornerShape(24.dp)
+    val isGlass = LocalLiquidGlass.current
 
     Box(
         modifier = modifier
@@ -107,10 +110,14 @@ fun CardFaceView(
             }
             .clip(shape)
             .then(
-                if (isActive) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape)
-                } else {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                when {
+                    isActive -> Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape)
+                    isGlass -> Modifier.border(
+                        width = 1.dp,
+                        brush = GlassTokens.cardSpecularBorderBrush(face.preset.accentColor),
+                        shape = shape,
+                    )
+                    else -> Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), shape)
                 }
             )
             .then(
@@ -155,6 +162,21 @@ fun CardFaceView(
                         )
                     )
             )
+            if (isGlass) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.18f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.10f),
+                                )
+                            )
+                        )
+                )
+            }
         }
 
         Column(

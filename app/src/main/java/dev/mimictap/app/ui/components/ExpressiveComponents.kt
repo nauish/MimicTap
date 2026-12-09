@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -67,6 +69,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.mimictap.app.ui.theme.GlassTokens
+import dev.mimictap.app.ui.theme.LocalLiquidGlass
+import dev.mimictap.app.ui.theme.glassFill
+import dev.mimictap.app.ui.theme.glassRimBorder
 
 data class FloatingNavItem<T>(
     val id: T,
@@ -97,6 +103,11 @@ fun <T> ExpressiveFloatingBar(
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isGlass = LocalLiquidGlass.current
+    val glassBarTint = GlassTokens.floatingBarTint()
+    val glassSelectedContainer = GlassTokens.selectedPillContainer()
+    val glassSelectedBorder = GlassTokens.selectedPillBorder()
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -129,12 +140,21 @@ fun <T> ExpressiveFloatingBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 4.dp,
-                        shadowElevation = 8.dp,
+                        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = if (isGlass) 0.dp else 4.dp,
+                        shadowElevation = if (isGlass) 0.dp else 8.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .height(FloatingBarHeight),
+                            .height(FloatingBarHeight)
+                            .then(
+                                if (isGlass) {
+                                    Modifier
+                                        .glassFill(glassBarTint, CircleShape)
+                                        .glassRimBorder(CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     ) {
                         Row(
                             modifier = Modifier
@@ -192,10 +212,20 @@ fun <T> ExpressiveFloatingBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 4.dp,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.height(FloatingBarHeight),
+                        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = if (isGlass) 0.dp else 4.dp,
+                        shadowElevation = if (isGlass) 0.dp else 8.dp,
+                        modifier = Modifier
+                            .height(FloatingBarHeight)
+                            .then(
+                                if (isGlass) {
+                                    Modifier
+                                        .glassFill(glassBarTint, CircleShape)
+                                        .glassRimBorder(CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     ) {
                         Row(
                             modifier = Modifier
@@ -219,7 +249,8 @@ fun <T> ExpressiveFloatingBar(
                                 )
                                 val bgColor by animateColorAsState(
                                     targetValue = if (isSelected) {
-                                        MaterialTheme.colorScheme.secondaryContainer
+                                        if (isGlass) glassSelectedContainer
+                                        else MaterialTheme.colorScheme.secondaryContainer
                                     } else {
                                         Color.Transparent
                                     },
@@ -228,7 +259,8 @@ fun <T> ExpressiveFloatingBar(
                                 )
                                 val contentColor by animateColorAsState(
                                     targetValue = if (isSelected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                        if (isGlass) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSecondaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -245,6 +277,13 @@ fun <T> ExpressiveFloatingBar(
                                         }
                                         .clip(CircleShape)
                                         .background(bgColor)
+                                        .then(
+                                            if (isGlass && isSelected) {
+                                                Modifier.border(1.dp, glassSelectedBorder, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .clickable(
                                             interactionSource = interactionSource,
                                             indication = ripple(bounded = true),
@@ -318,18 +357,29 @@ private fun DetachedCircleButton(
         label = "circleBtnScale",
     )
 
+    val isGlass = LocalLiquidGlass.current
+    val glassTint = GlassTokens.floatingBarTint()
+
     Surface(
         shape = CircleShape,
-        color = containerColor,
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp,
+        color = if (isGlass) Color.Transparent else containerColor,
+        tonalElevation = if (isGlass) 0.dp else 4.dp,
+        shadowElevation = if (isGlass) 0.dp else 8.dp,
         modifier = Modifier
             .size(FloatingBarHeight)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .then(
+                if (isGlass) {
+                    Modifier
+                        .glassFill(glassTint, CircleShape)
+                        .glassRimBorder(CircleShape)
+                } else {
+                    Modifier.clip(CircleShape)
+                }
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true),
@@ -400,9 +450,12 @@ fun SegmentedActionRow(
     onClick: () -> Unit,
 ) {
     val rowShape = position.toShape()
+    val isGlass = LocalLiquidGlass.current
+    val glassBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
     SegmentedListItem(
         selected = false,
         onClick = onClick,
+        modifier = if (glassBorder != null) Modifier.border(glassBorder, rowShape) else Modifier,
         shapes = ListItemDefaults.shapes(shape = rowShape, selectedShape = rowShape),
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         supportingContent = subtitle?.let {
@@ -455,9 +508,12 @@ fun SegmentedSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val rowShape = position.toShape()
+    val isGlass = LocalLiquidGlass.current
+    val glassBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
     SegmentedListItem(
         selected = false,
         onClick = { onCheckedChange(!checked) },
+        modifier = if (glassBorder != null) Modifier.border(glassBorder, rowShape) else Modifier,
         shapes = ListItemDefaults.shapes(shape = rowShape, selectedShape = rowShape),
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         supportingContent = subtitle?.let {

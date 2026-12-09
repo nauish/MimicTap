@@ -137,6 +137,8 @@
     <string name="settings_dark_system">跟隨系統</string>
     <string name="settings_dark_on">永遠開啟</string>
     <string name="settings_dark_off">永遠關閉</string>
+    <string name="settings_liquid_glass">液態玻璃外觀</string>
+    <string name="settings_liquid_glass_desc">浮動導覽列與標題列啟用即時模糊透視與光澤邊框。</string>
     <string name="settings_auto_restore">自動還原預設 UID</string>
     <string name="settings_auto_restore_desc">啟用卡片後於指定秒數自動還原隨機 UID，避免影響 Google Pay 與 FeliCa。</string>
     <string name="settings_off">關閉</string>

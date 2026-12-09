@@ -25,18 +25,29 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         incomingBackupUri = extractBackupUri(intent)
 
-        val initialDarkMode = NciSnapshotStore(applicationContext).getDarkModePreference()
+        val snapshotStore = NciSnapshotStore(applicationContext)
+        val initialDarkMode = snapshotStore.getDarkModePreference()
+        val initialLiquidGlass = snapshotStore.isLiquidGlassEnabled()
         setContent {
             var darkModePref by remember { mutableIntStateOf(initialDarkMode) }
+            var liquidGlassEnabled by remember { mutableStateOf(initialLiquidGlass) }
             val useDarkTheme = when (darkModePref) {
                 1 -> true
                 2 -> false
                 else -> isSystemInDarkTheme()
             }
-            MimicTapTheme(darkTheme = useDarkTheme) {
+            MimicTapTheme(
+                darkTheme = useDarkTheme,
+                liquidGlass = liquidGlassEnabled,
+            ) {
                 MimicTapApp(
                     darkModePref = darkModePref,
                     onDarkModeChange = { darkModePref = it },
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    onLiquidGlassChange = {
+                        liquidGlassEnabled = it
+                        snapshotStore.setLiquidGlassEnabled(it)
+                    },
                     incomingBackupUri = incomingBackupUri,
                     onIncomingBackupHandled = { incomingBackupUri = null },
                 )

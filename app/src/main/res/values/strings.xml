@@ -137,6 +137,8 @@
     <string name="settings_dark_system">System</string>
     <string name="settings_dark_on">Always On</string>
     <string name="settings_dark_off">Always Off</string>
+    <string name="settings_liquid_glass">Liquid Glass</string>
+    <string name="settings_liquid_glass_desc">Real-time blurred translucent bars and specular glass borders.</string>
     <string name="settings_auto_restore">Auto-Restore Default UID</string>
     <string name="settings_auto_restore_desc">Automatically restores random UID after activating a card so Google Pay and FeliCa stay intact.</string>
     <string name="settings_off">Off</string>

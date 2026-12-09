@@ -149,6 +149,12 @@ class NciSnapshotStore(context: Context) {
         prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
     }
 
+    fun isLiquidGlassEnabled(): Boolean = prefs.getBoolean(KEY_LIQUID_GLASS, true)
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LIQUID_GLASS, enabled).apply()
+    }
+
     /**
      * Returns a stable, app-private random token embedded into launcher shortcuts so
      * exported CardActionActivity rejects unauthorized third-party intents.
@@ -177,6 +183,7 @@ class NciSnapshotStore(context: Context) {
         private const val KEY_COMPACT_MODE = "compact_mode"
         private const val KEY_BACKEND_MODE = "backend_mode"
         private const val KEY_APP_LOCK = "app_lock_enabled"
+        private const val KEY_LIQUID_GLASS = "liquid_glass_enabled"
         private const val KEY_TYPE_F_ORIGINALS = "type_f_originals_v1"
         private const val KEY_TYPE_F_MUTED = "type_f_muted"
         private const val KEY_PENDING_RESTORE = "pending_restore"

@@ -7,12 +7,14 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MimicTapTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    liquidGlass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -22,9 +24,14 @@ fun MimicTapTheme(
         dynamicLightColorScheme(context)
     }
 
-    MaterialExpressiveTheme(
-        motionScheme = MotionScheme.expressive(),
-        colorScheme = colorScheme,
-        content = content,
-    )
+    CompositionLocalProvider(
+        LocalLiquidGlass provides liquidGlass,
+        LocalIsDarkTheme provides darkTheme,
+    ) {
+        MaterialExpressiveTheme(
+            motionScheme = MotionScheme.expressive(),
+            colorScheme = colorScheme,
+            content = content,
+        )
+    }
 }

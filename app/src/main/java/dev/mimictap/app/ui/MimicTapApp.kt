@@ -10,7 +10,9 @@ import androidx.core.content.FileProvider
 import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -69,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +83,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -114,10 +121,16 @@ import dev.mimictap.app.ui.components.FloatingNavItem
 import dev.mimictap.app.ui.components.SegmentPosition
 import dev.mimictap.app.ui.components.SegmentedActionRow
 import dev.mimictap.app.ui.components.SegmentedSwitchRow
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.mimictap.app.ui.dialogs.BackupRestoreDialog
 import dev.mimictap.app.ui.dialogs.ReorderCardsDialog
 import dev.mimictap.app.ui.dialogs.SettingsDialog
 import dev.mimictap.app.ui.editor.CardEditorDialog
+import dev.mimictap.app.ui.theme.GlassTokens
+import dev.mimictap.app.ui.theme.LocalBackdropHaze
+import dev.mimictap.app.ui.theme.LocalLiquidGlass
+import dev.mimictap.app.ui.theme.glassFill
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -132,6 +145,8 @@ private enum class MimicTab {
 fun MimicTapApp(
     darkModePref: Int,
     onDarkModeChange: (Int) -> Unit,
+    liquidGlassEnabled: Boolean,
+    onLiquidGlassChange: (Boolean) -> Unit,
     incomingBackupUri: Uri? = null,
     onIncomingBackupHandled: () -> Unit = {},
 ) {
@@ -484,91 +499,124 @@ fun MimicTapApp(
         ),
     )
 
+    val isGlass = LocalLiquidGlass.current
+    val hazeState = rememberHazeState()
+    val cardsListState = rememberLazyListState()
+    val diagListState = rememberLazyListState()
+    val settingsListState = rememberLazyListState()
+    val activeListState = when (selectedTab) {
+        MimicTab.CARDS -> cardsListState
+        MimicTab.DIAGNOSTICS -> diagListState
+        MimicTab.SETTINGS -> settingsListState
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                title = {
-                    Text(
-                        text = when (selectedTab) {
-                            MimicTab.CARDS -> stringResource(R.string.app_name)
-                            MimicTab.DIAGNOSTICS -> stringResource(R.string.nav_diagnostics)
-                            MimicTab.SETTINGS -> stringResource(R.string.nav_settings)
-                        },
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                actions = {
-                    if (selectedTab == MimicTab.CARDS) {
-                        IconButton(onClick = {
-                            editingCard = null
-                            editorVisible = true
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = stringResource(R.string.add_card),
-                            )
-                        }
-                        IconButton(onClick = {
-                            compactMode = !compactMode
-                            engine.snapshotStore.setCompactMode(compactMode)
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(
-                                    context.getString(
-                                        if (compactMode) R.string.view_compact else R.string.view_expanded
-                                    )
-                                )
-                            }
-                        }) {
-                            Icon(
-                                imageVector = if (compactMode) Icons.Default.ViewAgenda else Icons.Default.ViewStream,
-                                contentDescription = stringResource(R.string.toggle_view),
-                            )
-                        }
-                        if (cards.size > 1) {
-                            IconButton(onClick = { showReorder = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.SwapVert,
-                                    contentDescription = stringResource(R.string.menu_reorder),
-                                )
-                            }
-                        }
+            CompositionLocalProvider(LocalBackdropHaze provides hazeState) {
+                val headerTint = GlassTokens.headerBandTint()
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (isGlass) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    val scrolled = if (activeListState.firstVisibleItemIndex > 0) {
+                                        1f
+                                    } else {
+                                        (activeListState.firstVisibleItemScrollOffset / 24.dp.toPx()).coerceIn(0f, 1f)
+                                    }
+                                    alpha = scrolled
+                                }
+                                .glassFill(headerTint, RectangleShape, haze = hazeState),
+                        )
                     }
-                },
-            )
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surface,
+                        ),
+                        title = {
+                            Text(
+                                text = when (selectedTab) {
+                                    MimicTab.CARDS -> stringResource(R.string.app_name)
+                                    MimicTab.DIAGNOSTICS -> stringResource(R.string.nav_diagnostics)
+                                    MimicTab.SETTINGS -> stringResource(R.string.nav_settings)
+                                },
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                        actions = {
+                            if (selectedTab == MimicTab.CARDS) {
+                                IconButton(onClick = {
+                                    editingCard = null
+                                    editorVisible = true
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = stringResource(R.string.add_card),
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    compactMode = !compactMode
+                                    engine.snapshotStore.setCompactMode(compactMode)
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(
+                                                if (compactMode) R.string.view_compact else R.string.view_expanded
+                                            )
+                                        )
+                                    }
+                                }) {
+                                    Icon(
+                                        imageVector = if (compactMode) Icons.Default.ViewAgenda else Icons.Default.ViewStream,
+                                        contentDescription = stringResource(R.string.toggle_view),
+                                    )
+                                }
+                                if (cards.size > 1) {
+                                    IconButton(onClick = { showReorder = true }) {
+                                        Icon(
+                                            imageVector = Icons.Default.SwapVert,
+                                            contentDescription = stringResource(R.string.menu_reorder),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
         },
         bottomBar = {
-            ExpressiveFloatingBar(
-                items = navItems,
-                selectedItem = selectedTab,
-                onItemSelected = { tab ->
-                    selectedTab = tab
-                    if (tab != MimicTab.CARDS) {
-                        searchVisible = false
-                        searchQuery = ""
-                    }
-                },
-                searchActive = searchVisible,
-                searchQuery = searchQuery,
-                searchPlaceholder = stringResource(R.string.search_hint),
-                searchContentDescription = stringResource(R.string.search),
-                closeContentDescription = stringResource(R.string.action_close),
-                onSearchToggle = {
-                    if (!searchVisible) {
-                        selectedTab = MimicTab.CARDS
-                        searchVisible = true
-                    } else {
-                        searchVisible = false
-                        searchQuery = ""
-                    }
-                },
-                onSearchQueryChange = { searchQuery = it },
-            )
+            CompositionLocalProvider(LocalBackdropHaze provides hazeState) {
+                ExpressiveFloatingBar(
+                    items = navItems,
+                    selectedItem = selectedTab,
+                    onItemSelected = { tab ->
+                        selectedTab = tab
+                        if (tab != MimicTab.CARDS) {
+                            searchVisible = false
+                            searchQuery = ""
+                        }
+                    },
+                    searchActive = searchVisible,
+                    searchQuery = searchQuery,
+                    searchPlaceholder = stringResource(R.string.search_hint),
+                    searchContentDescription = stringResource(R.string.search),
+                    closeContentDescription = stringResource(R.string.action_close),
+                    onSearchToggle = {
+                        if (!searchVisible) {
+                            selectedTab = MimicTab.CARDS
+                            searchVisible = true
+                        } else {
+                            searchVisible = false
+                            searchQuery = ""
+                        }
+                    },
+                    onSearchQueryChange = { searchQuery = it },
+                )
+            }
         },
         snackbarHost = {
             SnackbarHost(
@@ -577,13 +625,19 @@ fun MimicTapApp(
             )
         },
     ) { innerPadding ->
+        val topContentPad = innerPadding.calculateTopPadding() + 8.dp
+        val bottomContentPad = innerPadding.calculateBottomPadding() + 24.dp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(hazeState),
+        ) {
         when (selectedTab) {
             MimicTab.CARDS -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    state = cardsListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPad, bottom = bottomContentPad),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (!hasSecurePerm) {
@@ -783,11 +837,11 @@ fun MimicTapApp(
             }
 
             MimicTab.DIAGNOSTICS -> {
+                val diagBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    state = diagListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPad, bottom = bottomContentPad),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
@@ -795,6 +849,7 @@ fun MimicTapApp(
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = diagBorder,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -827,6 +882,7 @@ fun MimicTapApp(
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = diagBorder,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -926,10 +982,9 @@ fun MimicTapApp(
                 }
 
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    state = settingsListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPad, bottom = bottomContentPad),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
@@ -939,6 +994,13 @@ fun MimicTapApp(
                                 trailingText = darkModeLabel,
                                 position = SegmentPosition.First,
                                 onClick = { showSettingsModal = true },
+                            )
+                            SegmentedSwitchRow(
+                                title = stringResource(R.string.settings_liquid_glass),
+                                subtitle = stringResource(R.string.settings_liquid_glass_desc),
+                                checked = liquidGlassEnabled,
+                                position = SegmentPosition.Middle,
+                                onCheckedChange = onLiquidGlassChange,
                             )
                             SegmentedActionRow(
                                 title = stringResource(R.string.settings_auto_restore),
@@ -998,6 +1060,7 @@ fun MimicTapApp(
                     }
                 }
             }
+        }
         }
     }
 
