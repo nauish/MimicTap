@@ -9,44 +9,99 @@ import org.junit.Test
 class NciConfigBuilderTest {
 
     @Test
-    fun buildApplyUidParams_withoutTypeFMute_writes5TypeAParams() {
+    fun buildApplyUidParams_withoutTypeFMute_writes6CoreTypeAParamsIncludingRatsTb1() {
         val uid = byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte())
         val params = NciConfigBuilder.buildApplyUidParams(uid = uid, muteTypeF = false)
 
-        assertEquals(5, params.size)
+        assertEquals(6, params.size)
         assertEquals(
-            listOf(0x85, 0x30, 0x31, 0x32, 0x33),
+            listOf(0x85, 0x30, 0x31, 0x32, 0x33, 0x58),
             params.map { it.id },
         )
         assertArrayEquals(byteArrayOf(0x20), params.first { it.id == 0x32 }.value)
         assertArrayEquals(uid, params.first { it.id == 0x33 }.value)
+        assertArrayEquals(byteArrayOf(0x40), params.first { it.id == 0x58 }.value)
     }
 
     @Test
-    fun buildApplyUidParams_withTypeFMute_appends3TypeFParams() {
+    fun buildApplyUidParams_withTypeFMute_appendsTypeFParamsSeparately() {
         val uid = byteArrayOf(0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66)
         val params = NciConfigBuilder.buildApplyUidParams(uid = uid, muteTypeF = true)
 
         assertEquals(8, params.size)
         assertEquals(
-            listOf(0x85, 0x30, 0x31, 0x32, 0x33, 0x50, 0x53, 0x58),
+            listOf(0x85, 0x30, 0x31, 0x32, 0x33, 0x58, 0x50, 0x53),
             params.map { it.id },
         )
+        assertArrayEquals(byteArrayOf(0x00), params.first { it.id == 0x50 }.value)
         assertArrayEquals(byteArrayOf(0x00, 0x00), params.first { it.id == 0x53 }.value)
         assertArrayEquals(byteArrayOf(0x40), params.first { it.id == 0x58 }.value)
     }
 
     @Test
-    fun isSnapshotComplete_requiresCoreTypeAParams() {
+    fun buildNativeRandomResetParams_returnsControlToNfccAndClearsStaticUid() {
+        val params = NciConfigBuilder.buildNativeRandomResetParams()
+        assertEquals(listOf(0x85, 0x33, 0x58, 0x59), params.map { it.id })
+        assertArrayEquals(byteArrayOf(0x01), params.first { it.id == 0x85 }.value)
+        assertEquals(0, params.first { it.id == 0x33 }.value.size)
+        assertArrayEquals(byteArrayOf(0x00), params.first { it.id == 0x58 }.value)
+        assertEquals(0, params.first { it.id == 0x59 }.value.size)
+    }
+
+    @Test
+    fun isSnapshotComplete_requiresAll6CoreTypeAParams() {
         val complete = listOf(
             NciParam(0x30, byteArrayOf(0x04)),
             NciParam(0x31, byteArrayOf(0x00)),
             NciParam(0x32, byteArrayOf(0x20)),
             NciParam(0x33, byteArrayOf(0x08, 0x01, 0x02, 0x03)),
-            NciParam(0x85, byteArrayOf(0x00)),
+            NciParam(0x58, byteArrayOf(0x00)),
+            NciParam(0x85, byteArrayOf(0x01)),
         )
         assertTrue(NciConfigBuilder.isSnapshotComplete(complete))
+        assertFalse(NciConfigBuilder.isSnapshotComplete(complete.filterNot { it.id == 0x58 }))
         assertFalse(NciConfigBuilder.isSnapshotComplete(complete.dropLast(1)))
+    }
+
+    @Test
+    fun verifyAppliedTypeAProfile_distinguishesExactProfileFromPartialClobber() {
+        val uid = byteArrayOf(0x11, 0x22, 0x33, 0x44)
+        val exactReadback = listOf(
+            NciParam(0x30, byteArrayOf(0x04)),
+            NciParam(0x31, byteArrayOf(0x00)),
+            NciParam(0x32, byteArrayOf(0x20)),
+            NciParam(0x33, uid),
+            NciParam(0x58, byteArrayOf(0x40)),
+        )
+        val exact = NciConfigBuilder.verifyAppliedTypeAProfile(uid, exactReadback)
+        assertTrue(exact.uidMatches)
+        assertTrue(exact.exactProfile)
+
+        // Stack clobbered 0x58 back to 0x00 while keeping UID
+        val clobberedReadback = exactReadback.map {
+            if (it.id == 0x58) NciParam(0x58, byteArrayOf(0x00)) else it
+        }
+        val partial = NciConfigBuilder.verifyAppliedTypeAProfile(uid, clobberedReadback)
+        assertTrue(partial.uidMatches)
+        assertFalse(partial.exactProfile)
+    }
+
+    @Test
+    fun paramsMatchExact_checksByteForByteEquality() {
+        val snap = listOf(
+            NciParam(0x85, byteArrayOf(0x01)),
+            NciParam(0x30, byteArrayOf(0x04)),
+            NciParam(0x31, byteArrayOf(0x00)),
+            NciParam(0x32, byteArrayOf(0x20)),
+            NciParam(0x33, byteArrayOf(0x08, 0x01, 0x02, 0x03)),
+            NciParam(0x58, byteArrayOf(0x00)),
+        )
+        assertTrue(NciConfigBuilder.paramsMatchExact(snap, snap))
+
+        val modified = snap.map {
+            if (it.id == 0x85) NciParam(0x85, byteArrayOf(0x00)) else it
+        }
+        assertFalse(NciConfigBuilder.paramsMatchExact(snap, modified))
     }
 
     @Test
@@ -54,5 +109,16 @@ class NciConfigBuilderTest {
         assertTrue(NciConfigBuilder.isRandomDefaultUid(byteArrayOf(0x08, 0x12, 0x34, 0x56)))
         assertFalse(NciConfigBuilder.isRandomDefaultUid(byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte())))
         assertFalse(NciConfigBuilder.isRandomDefaultUid(byteArrayOf(0x08, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66)))
+    }
+
+    @Test
+    fun pixelTypeAProfile_selectsGoogleVsNonGoogleProfile() {
+        assertEquals(PixelTypeAProfile.PIXEL_T4T, PixelTypeAProfile.forManufacturer("Google"))
+        assertEquals(PixelTypeAProfile.PIXEL_T4T, PixelTypeAProfile.forManufacturer("google"))
+        assertEquals(PixelTypeAProfile.CTS_TYPE_4A, PixelTypeAProfile.forManufacturer("Xiaomi"))
+        assertEquals(0x04.toByte(), PixelTypeAProfile.PIXEL_T4T.laBitFrameSdd)
+        assertEquals(0x00.toByte(), PixelTypeAProfile.PIXEL_T4T.laPlatformConfig)
+        assertEquals(0x06.toByte(), PixelTypeAProfile.CTS_TYPE_4A.laBitFrameSdd)
+        assertEquals(0x0C.toByte(), PixelTypeAProfile.CTS_TYPE_4A.laPlatformConfig)
     }
 }

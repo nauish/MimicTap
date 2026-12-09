@@ -28,7 +28,7 @@ class CardActionActivity : Activity() {
         val actionType = intent.getStringExtra(EXTRA_ACTION) ?: ACTION_TOGGLE_CARD
         val cardId = intent.getStringExtra(EXTRA_CARD_ID)
 
-        val engine = NciEngine(applicationContext)
+        val engine = NciEngine.getInstance(applicationContext)
         val repo = CardRepository(applicationContext)
 
         scope.launch {

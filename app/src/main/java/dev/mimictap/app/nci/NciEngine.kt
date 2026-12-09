@@ -5,6 +5,7 @@ import dev.mimictap.app.R
 import dev.mimictap.app.model.NfcCard
 import dev.mimictap.app.nci.NciConstants.toHexString
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,8 +28,29 @@ sealed interface NciOperationResult {
     ) : NciOperationResult
 }
 
+data class TypeAVerification(
+    val uidMatches: Boolean,
+    val exactProfile: Boolean,
+    val actualUid: ByteArray?,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TypeAVerification) return false
+        return uidMatches == other.uidMatches &&
+            exactProfile == other.exactProfile &&
+            actualUid.contentEquals(other.actualUid)
+    }
+
+    override fun hashCode(): Int {
+        var result = uidMatches.hashCode()
+        result = 31 * result + exactProfile.hashCode()
+        result = 31 * result + (actualUid?.contentHashCode() ?: 0)
+        return result
+    }
+}
+
 /**
- * Pure helper for building CORE_SET_CONFIG parameter lists.
+ * Pure helper for building and verifying CORE_SET_CONFIG / CORE_GET_CONFIG parameter lists.
  * Kept separate from Android Context so it can be unit-tested on the JVM.
  */
 object NciConfigBuilder {
@@ -37,6 +59,7 @@ object NciConfigBuilder {
         NciConstants.PARAM_LA_PLATFORM_CONFIG,
         NciConstants.PARAM_LA_SEL_INFO,
         NciConstants.PARAM_LA_NFCID1,
+        NciConstants.PARAM_LI_A_RATS_TB1,
         NciConstants.PARAM_NFCC_CONFIG_CONTROL,
     )
 
@@ -51,30 +74,312 @@ object NciConfigBuilder {
     fun isRandomDefaultUid(uid: ByteArray): Boolean =
         uid.size == 4 && (uid[0].toInt() and 0xFF) == 0x08
 
-    fun buildApplyUidParams(uid: ByteArray, muteTypeF: Boolean): List<NciParam> {
+    /**
+     * Core 6 ISO 14443-A listen parameters always written together for UID emulation.
+     * Always includes 0x58 (LI_A_RATS_TB1 = 0x40) regardless of Type-F mute setting.
+     */
+    fun buildCoreTypeAParams(uid: ByteArray): List<NciParam> {
         require(uid.size in UidValidator.ALLOWED_LENGTHS) {
             "Unsupported UID length: ${uid.size} bytes"
         }
-        val params = mutableListOf(
+        return listOf(
             NciParam(NciConstants.PARAM_NFCC_CONFIG_CONTROL, byteArrayOf(0x00)),
             NciParam(NciConstants.PARAM_LA_BIT_FRAME_SDD, byteArrayOf(0x04)),
             NciParam(NciConstants.PARAM_LA_PLATFORM_CONFIG, byteArrayOf(0x00)),
             NciParam(NciConstants.PARAM_LA_SEL_INFO, byteArrayOf(0x20)),
             NciParam(NciConstants.PARAM_LA_NFCID1, uid.copyOf()),
+            NciParam(NciConstants.PARAM_LI_A_RATS_TB1, byteArrayOf(0x40)),
         )
+    }
+
+    /**
+     * Type-F (FeliCa) silence parameters, sent individually and non-fatally so
+     * non-FeliCa controllers never fail the main Type-A UID write.
+     */
+    fun buildTypeFMuteParams(): List<NciParam> = listOf(
+        NciParam(NciConstants.PARAM_LF_PROTOCOL, byteArrayOf(0x00)),
+        NciParam(NciConstants.PARAM_LF_T3T_FLAGS2, byteArrayOf(0x00, 0x00)),
+    )
+
+    /**
+     * Combined builder kept for convenience/testing: core 6 Type-A params + optional Type-F mute params.
+     */
+    fun buildApplyUidParams(uid: ByteArray, muteTypeF: Boolean): List<NciParam> {
+        val params = buildCoreTypeAParams(uid).toMutableList()
         if (muteTypeF) {
-            params.add(NciParam(NciConstants.PARAM_LF_PROTOCOL, byteArrayOf(0x00)))
-            params.add(NciParam(NciConstants.PARAM_LF_T3T_FLAGS2, byteArrayOf(0x00, 0x00)))
-            params.add(NciParam(NciConstants.PARAM_LF_T3T_RD_ALLOWED, byteArrayOf(0x40)))
+            params.addAll(buildTypeFMuteParams())
         }
         return params
+    }
+
+    /**
+     * Native NFCC reset payload when no original snapshot is available:
+     * returns NFCC_CONFIG_CONTROL (0x85=0x01) and clears LA_NFCID1 (0x33=empty),
+     * LI_A_RATS_TB1 (0x58=0x00), and LI_A_HIST_BY (0x59=empty) so the NFCC
+     * resumes generating true per-session random UIDs.
+     */
+    fun buildNativeRandomResetParams(): List<NciParam> = listOf(
+        NciParam(NciConstants.PARAM_NFCC_CONFIG_CONTROL, byteArrayOf(0x01)),
+        NciParam(NciConstants.PARAM_LA_NFCID1, ByteArray(0)),
+        NciParam(NciConstants.PARAM_LI_A_RATS_TB1, byteArrayOf(0x00)),
+        NciParam(NciConstants.PARAM_LI_A_HIST_BY, ByteArray(0)),
+    )
+
+    /**
+     * Verifies post-resume readback against the expected UID and Type-A profile
+     * (0x30=04, 0x31=00, 0x32=20, 0x33=uid, 0x58=40).
+     */
+    fun verifyAppliedTypeAProfile(
+        expectedUid: ByteArray,
+        readbackParams: List<NciParam>,
+    ): TypeAVerification {
+        val byId = readbackParams.associateBy { it.id and 0xFF }
+        val actualUid = byId[NciConstants.PARAM_LA_NFCID1]?.value
+        val uidMatches = actualUid != null && actualUid.contentEquals(expectedUid)
+        val exactProfile = uidMatches &&
+            byteEquals(byId[NciConstants.PARAM_LA_BIT_FRAME_SDD]?.value, 0x04) &&
+            byteEquals(byId[NciConstants.PARAM_LA_PLATFORM_CONFIG]?.value, 0x00) &&
+            byteEquals(byId[NciConstants.PARAM_LA_SEL_INFO]?.value, 0x20) &&
+            byteEquals(byId[NciConstants.PARAM_LI_A_RATS_TB1]?.value, 0x40)
+        return TypeAVerification(
+            uidMatches = uidMatches,
+            exactProfile = exactProfile,
+            actualUid = actualUid,
+        )
+    }
+
+    /**
+     * Checks that every required parameter in [paramIds] matches byte-for-byte between
+     * [expected] and [actual].
+     */
+    fun paramsMatchExact(
+        expected: List<NciParam>,
+        actual: List<NciParam>,
+        paramIds: List<Int> = NciConstants.CORE_TYPE_A_PARAM_IDS,
+    ): Boolean {
+        val expMap = expected.associateBy { it.id and 0xFF }
+        val actMap = actual.associateBy { it.id and 0xFF }
+        return paramIds.all { id ->
+            val key = id and 0xFF
+            val expVal = expMap[key]?.value ?: return@all false
+            val actVal = actMap[key]?.value ?: return@all false
+            expVal.contentEquals(actVal)
+        }
+    }
+
+    private fun byteEquals(value: ByteArray?, expected: Int): Boolean =
+        value != null && value.size == 1 && (value[0].toInt() and 0xFF) == (expected and 0xFF)
+}
+
+/**
+ * Outcome of the pure Raw NCI apply workflow.
+ */
+sealed interface RawApplyOutcome {
+    data class Success(
+        val verifiedUid: ByteArray,
+        val exactProfile: Boolean,
+        val reappliedAfterResume: Boolean,
+    ) : RawApplyOutcome
+
+    data class Failure(
+        val error: RawApplyError,
+        val rolledBack: Boolean = false,
+    ) : RawApplyOutcome
+}
+
+sealed interface RawApplyError {
+    data class SetConfigFailed(val message: String) : RawApplyError
+    data class SetConfigRejected(val status: Int, val invalidParamIds: List<Int>) : RawApplyError
+    data class ReadbackMismatch(val expectedHex: String, val actualHex: String) : RawApplyError
+}
+
+/**
+ * Pure, JVM-testable coordinator for Raw NCI apply/restore/Type-F workflows.
+ */
+object NciWorkflowCoordinator {
+    const val POST_RESUME_SETTLE_MS = 50L
+    const val VERIFY_RETRY_DELAY_MS = 150L
+    const val VERIFY_MAX_RETRIES = 3
+    const val POST_REAPPLY_SETTLE_MS = 120L
+    const val POST_RESTORE_SETTLE_MS = 120L
+
+    /**
+     * Executes the full Raw NCI UID apply flow:
+     * 1. Pause polling -> CORE_SET_CONFIG (6 core Type-A params) -> optional non-fatal Type-F mute -> Resume polling
+     * 2. Settle (50ms) -> readback {0x30, 0x31, 0x32, 0x33, 0x58} with up to 3 retries (150ms each) if UID not yet settled
+     * 3. If profile is not exact (e.g. NFC stack partially clobbered params on resume), send POST_RESUME_REAPPLY + settle (120ms) + re-verify
+     * 4. If UID still does not match, attempt automatic rollback to [rollbackSnapshot]
+     */
+    suspend fun applyRawUid(
+        session: NciSessionOps,
+        uid: ByteArray,
+        muteTypeF: Boolean,
+        rollbackSnapshot: List<NciParam>?,
+        withPausedPolling: suspend (block: suspend () -> Unit) -> Boolean,
+        onSaveTypeFOriginals: (List<NciParam>) -> Unit,
+        getTypeFOriginals: () -> List<NciParam>,
+        isTypeFMuted: () -> Boolean,
+        onClearTypeFOriginals: () -> Unit,
+        delayFn: suspend (Long) -> Unit = { delay(it) },
+    ): RawApplyOutcome {
+        val coreParams = NciConfigBuilder.buildCoreTypeAParams(uid)
+        var setResult: Result<CoreSetConfigResponse>? = null
+
+        val wasPaused = try {
+            withPausedPolling {
+                val rsp = session.coreSetConfig(coreParams)
+                setResult = rsp
+                if (rsp.getOrNull()?.isOk == true) {
+                    if (muteTypeF) {
+                        silenceTypeF(session, isTypeFMuted, onSaveTypeFOriginals)
+                    } else if (isTypeFMuted()) {
+                        restoreTypeF(session, getTypeFOriginals, isTypeFMuted, onClearTypeFOriginals)
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            return RawApplyOutcome.Failure(
+                RawApplyError.SetConfigFailed(t.message ?: t.javaClass.simpleName)
+            )
+        }
+
+        val setRsp = (setResult ?: Result.failure(IllegalStateException("CORE_SET_CONFIG did not run")))
+            .getOrElse { err ->
+                return RawApplyOutcome.Failure(
+                    RawApplyError.SetConfigFailed(err.message ?: err.javaClass.simpleName)
+                )
+            }
+
+        if (!setRsp.isOk) {
+            return RawApplyOutcome.Failure(
+                RawApplyError.SetConfigRejected(setRsp.status, setRsp.invalidParamIds)
+            )
+        }
+
+        if (wasPaused) {
+            delayFn(POST_RESUME_SETTLE_MS)
+        }
+
+        var verification = verifyTypeAOnce(session, uid)
+        var retry = 0
+        while (!verification.uidMatches && retry < VERIFY_MAX_RETRIES) {
+            delayFn(VERIFY_RETRY_DELAY_MS)
+            verification = verifyTypeAOnce(session, uid)
+            retry++
+        }
+
+        var reapplied = false
+        if (!verification.exactProfile) {
+            val reapplyRsp = session.coreSetConfig(coreParams).getOrNull()
+            if (reapplyRsp?.isOk == true) {
+                reapplied = true
+                delayFn(POST_REAPPLY_SETTLE_MS)
+                verification = verifyTypeAOnce(session, uid)
+            }
+        }
+
+        if (!verification.uidMatches) {
+            val rolledBack = if (rollbackSnapshot != null && NciConfigBuilder.isSnapshotComplete(rollbackSnapshot)) {
+                runCatching {
+                    withPausedPolling {
+                        session.coreSetConfig(
+                            rollbackSnapshot.filter { (it.id and 0xFF) in NciConfigBuilder.REQUIRED_SNAPSHOT_PARAM_IDS }
+                        )
+                        if (isTypeFMuted()) {
+                            restoreTypeF(session, getTypeFOriginals, isTypeFMuted, onClearTypeFOriginals)
+                        }
+                    }
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+            return RawApplyOutcome.Failure(
+                error = RawApplyError.ReadbackMismatch(
+                    expectedHex = uid.toHexString(":"),
+                    actualHex = verification.actualUid?.toHexString(":") ?: "?",
+                ),
+                rolledBack = rolledBack,
+            )
+        }
+
+        return RawApplyOutcome.Success(
+            verifiedUid = verification.actualUid ?: uid.copyOf(),
+            exactProfile = verification.exactProfile,
+            reappliedAfterResume = reapplied,
+        )
+    }
+
+    /**
+     * Reads current Type-F parameters (0x50, 0x53), persists originals if not yet muted,
+     * and writes each mute parameter individually so an unsupported parameter never fails UID emulation.
+     */
+    suspend fun silenceTypeF(
+        session: NciSessionOps,
+        isTypeFMuted: () -> Boolean,
+        onSaveTypeFOriginals: (List<NciParam>) -> Unit,
+    ) {
+        if (!isTypeFMuted()) {
+            val current = session.coreGetConfigWithFallback(NciConstants.TYPE_F_MUTE_PARAM_IDS).getOrNull()
+            if (current != null && current.params.isNotEmpty()) {
+                onSaveTypeFOriginals(current.params)
+            }
+        }
+        for (param in NciConfigBuilder.buildTypeFMuteParams()) {
+            runCatching { session.coreSetConfig(listOf(param)) }
+        }
+    }
+
+    /**
+     * Restores previously saved Type-F parameters individually and non-fatally.
+     * Clears stored Type-F originals once all saved parameters are restored or already match.
+     */
+    suspend fun restoreTypeF(
+        session: NciSessionOps,
+        getTypeFOriginals: () -> List<NciParam>,
+        isTypeFMuted: () -> Boolean,
+        onClearTypeFOriginals: () -> Unit,
+    ): Boolean {
+        if (!isTypeFMuted()) return true
+        val originals = getTypeFOriginals()
+        if (originals.isEmpty()) {
+            onClearTypeFOriginals()
+            return true
+        }
+        val currentMap = session.coreGetConfigWithFallback(NciConstants.TYPE_F_MUTE_PARAM_IDS)
+            .getOrNull()?.params?.associateBy { it.id and 0xFF } ?: emptyMap()
+
+        var allOk = true
+        for (orig in originals) {
+            val curVal = currentMap[orig.id and 0xFF]?.value
+            if (curVal != null && curVal.contentEquals(orig.value)) {
+                continue
+            }
+            val rsp = session.coreSetConfig(listOf(orig)).getOrNull()
+            if (rsp == null || !rsp.isOk) {
+                allOk = false
+            }
+        }
+        if (allOk) {
+            onClearTypeFOriginals()
+        }
+        return allOk
+    }
+
+    private suspend fun verifyTypeAOnce(
+        session: NciSessionOps,
+        expectedUid: ByteArray,
+    ): TypeAVerification {
+        val rsp = session.coreGetConfigWithFallback(NciConstants.VERIFY_TYPE_A_PARAM_IDS).getOrNull()
+            ?: return TypeAVerification(uidMatches = false, exactProfile = false, actualUid = null)
+        return NciConfigBuilder.verifyAppliedTypeAProfile(expectedUid, rsp.params)
     }
 }
 
 /**
  * Safe NCI Snapshot, Apply, and Restore engine.
- * Guarantees an original snapshot is captured before any write, always resumes NFC polling
- * in a finally block, and verifies post-resume readback via CORE_GET_CONFIG.
+ * Use [getInstance] so UI, Quick Settings Tile, and Shortcuts share a single serialized
+ * [operationMutex] and avoid concurrent NFCC races.
  */
 class NciEngine(
     context: Context,
@@ -150,6 +455,27 @@ class NciEngine(
                 return@withContext runCatching {
                     val ok = NfcReflector.emulatePixelTypeATag(adapter, uid)
                     if (!ok) error("emulateNfcTechnologyATag returned false")
+                    if (caps.supportsRawNci) {
+                        runCatching {
+                            transport.withSession(adapter) { session ->
+                                if (muteTypeF) {
+                                    NciWorkflowCoordinator.silenceTypeF(
+                                        session = session,
+                                        isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                                        onSaveTypeFOriginals = { snapshotStore.saveTypeFOriginals(it) },
+                                    )
+                                } else if (snapshotStore.isTypeFMuted()) {
+                                    NciWorkflowCoordinator.restoreTypeF(
+                                        session = session,
+                                        getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                                        isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                                        onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    snapshotStore.setPendingRestore(true)
                     snapshotStore.setActiveCardId(cardId)
                     if (cardId != null) snapshotStore.setLastUsedCardId(cardId)
                     val hex = uid.toHexString(":")
@@ -161,68 +487,78 @@ class NciEngine(
                 }
             }
 
-            // 1. Ensure original NFCC snapshot is saved before any write.
-            val snapshotError = ensureOriginalSnapshotLocked()
-            if (snapshotError != null) {
-                return@withContext NciOperationResult.Failure(snapshotError)
-            }
-
-            val paramsToWrite = NciConfigBuilder.buildApplyUidParams(uid, muteTypeF)
-
-            // 2. Pause polling -> CORE_SET_CONFIG -> Resume polling (always in finally).
-            var pollingPaused = false
-            val setResult: Result<CoreSetConfigResponse> = try {
-                if (caps.hasPauseResumePolling) {
-                    NfcReflector.pausePolling(adapter, 5_000L)
-                    pollingPaused = true
+            // Single reusable NCI session for snapshot + set + Type-F + verify + optional reapply.
+            transport.withSession(adapter) { session ->
+                // 1. Ensure original NFCC snapshot is saved synchronously before any write.
+                val snapshotError = ensureOriginalSnapshotLocked(session)
+                if (snapshotError != null) {
+                    return@withSession NciOperationResult.Failure(snapshotError)
                 }
-                transport.coreSetConfig(paramsToWrite)
-            } catch (t: Throwable) {
-                Result.failure(t)
-            } finally {
-                if (pollingPaused) {
-                    runCatching { NfcReflector.resumePolling(adapter) }
+
+                snapshotStore.setPendingRestore(true)
+                val rollbackParams = snapshotStore.getOriginalSnapshot()?.params
+
+                val outcome = NciWorkflowCoordinator.applyRawUid(
+                    session = session,
+                    uid = uid,
+                    muteTypeF = muteTypeF,
+                    rollbackSnapshot = rollbackParams,
+                    withPausedPolling = { block ->
+                        if (caps.hasPauseResumePolling) {
+                            NfcReflector.pausePolling(adapter).use {
+                                block()
+                            }
+                            true
+                        } else {
+                            block()
+                            false
+                        }
+                    },
+                    onSaveTypeFOriginals = { snapshotStore.saveTypeFOriginals(it) },
+                    getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                    isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                    onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                )
+
+                when (outcome) {
+                    is RawApplyOutcome.Success -> {
+                        val verifiedHex = outcome.verifiedUid.toHexString(":")
+                        snapshotStore.setActiveCardId(cardId)
+                        if (cardId != null) {
+                            snapshotStore.setLastUsedCardId(cardId)
+                        }
+                        NciOperationResult.Success(
+                            message = appContext.getString(R.string.nci_active_verified, verifiedHex),
+                            verifiedUidHex = verifiedHex,
+                        )
+                    }
+                    is RawApplyOutcome.Failure -> {
+                        if (outcome.rolledBack) {
+                            snapshotStore.setPendingRestore(false)
+                            snapshotStore.setActiveCardId(null)
+                        }
+                        when (val err = outcome.error) {
+                            is RawApplyError.SetConfigFailed -> NciOperationResult.Failure(
+                                appContext.getString(R.string.nci_set_config_failed, err.message)
+                            )
+                            is RawApplyError.SetConfigRejected -> {
+                                val invalidStr = err.invalidParamIds.joinToString(", ") { "0x%02X".format(it) }
+                                val suffix = if (invalidStr.isNotEmpty()) " [$invalidStr]" else ""
+                                NciOperationResult.Failure(
+                                    appContext.getString(
+                                        R.string.nci_rejected_config,
+                                        NciConstants.statusName(err.status),
+                                        suffix,
+                                    )
+                                )
+                            }
+                            is RawApplyError.ReadbackMismatch -> NciOperationResult.Failure(
+                                appContext.getString(R.string.nci_readback_mismatch, err.expectedHex, err.actualHex)
+                            )
+                        }
+                    }
                 }
             }
-
-            val setRsp = setResult.getOrElse { err ->
-                return@withContext NciOperationResult.Failure(
-                    appContext.getString(R.string.nci_set_config_failed, err.message ?: err.javaClass.simpleName)
-                )
-            }
-            if (!setRsp.isOk) {
-                val invalidStr = setRsp.invalidParamIds.joinToString(", ") { "0x%02X".format(it) }
-                val suffix = if (invalidStr.isNotEmpty()) " [$invalidStr]" else ""
-                return@withContext NciOperationResult.Failure(
-                    appContext.getString(R.string.nci_rejected_config, NciConstants.statusName(setRsp.status), suffix)
-                )
-            }
-
-            // 3. Post-resume readback verification.
-            val verifyRsp = transport.coreGetConfig(listOf(NciConstants.PARAM_LA_NFCID1)).getOrNull()
-            val readbackUid = verifyRsp?.params?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }?.value
-            val expectedHex = uid.toHexString(":")
-            val actualHex = readbackUid?.toHexString(":")
-
-            if (readbackUid != null && !readbackUid.contentEquals(uid)) {
-                return@withContext NciOperationResult.Failure(
-                    appContext.getString(R.string.nci_readback_mismatch, expectedHex, actualHex ?: "?")
-                )
-            }
-
-            snapshotStore.setActiveCardId(cardId)
-            if (cardId != null) {
-                snapshotStore.setLastUsedCardId(cardId)
-            }
-
-            NciOperationResult.Success(
-                message = if (actualHex != null) {
-                    appContext.getString(R.string.nci_active_verified, actualHex)
-                } else {
-                    appContext.getString(R.string.nci_uid_applied, expectedHex)
-                },
-                verifiedUidHex = actualHex ?: expectedHex,
-            )
         }
     }
 
@@ -232,6 +568,7 @@ class NciEngine(
                 ?: return@withContext NciOperationResult.Failure(appContext.getString(R.string.nci_hw_unavailable))
             if (!adapter.isEnabled) {
                 snapshotStore.setActiveCardId(null)
+                snapshotStore.setPendingRestore(false)
                 return@withContext NciOperationResult.Failure(appContext.getString(R.string.nci_nfc_off_restore))
             }
             if (!transport.hasWriteSecureSettings()) {
@@ -248,6 +585,19 @@ class NciEngine(
             if (usePixelBackend) {
                 return@withContext runCatching {
                     NfcReflector.emulatePixelTypeATag(adapter, null)
+                    if (caps.supportsRawNci && snapshotStore.isTypeFMuted()) {
+                        runCatching {
+                            transport.withSession(adapter) { session ->
+                                NciWorkflowCoordinator.restoreTypeF(
+                                    session = session,
+                                    getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                                    isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                                    onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                                )
+                            }
+                        }
+                    }
+                    snapshotStore.setPendingRestore(false)
                     snapshotStore.setActiveCardId(null)
                     NciOperationResult.Success(appContext.getString(R.string.nci_pixel_restored))
                 }.getOrElse { err ->
@@ -257,32 +607,58 @@ class NciEngine(
                 }
             }
 
-            val snapshot = snapshotStore.getOriginalSnapshot()
-                ?: run {
-                    // If no snapshot was captured (e.g., UID was set externally before MimicTap ran),
-                    // write a safe standard random-prefix 08:xx:xx:xx Type-A UID so the static UID is cleared.
-                    val randUid = ByteArray(4).also { java.security.SecureRandom().nextBytes(it); it[0] = 0x08 }
-                    val fallbackParams = NciConfigBuilder.buildApplyUidParams(randUid, muteTypeF = false)
-                    var paused = false
-                    val res = try {
+            transport.withSession(adapter) { session ->
+                val snapshot = snapshotStore.getOriginalSnapshot()
+                if (snapshot == null || !NciConfigBuilder.isSnapshotComplete(snapshot.params)) {
+                    // No complete snapshot: return NFCC_CONFIG_CONTROL=0x01 and clear LA_NFCID1
+                    // so the controller resumes native random UID generation.
+                    val resetParams = NciConfigBuilder.buildNativeRandomResetParams()
+                    var setResult: Result<CoreSetConfigResponse>? = null
+                    val paused = try {
                         if (caps.hasPauseResumePolling) {
-                            NfcReflector.pausePolling(adapter, 5_000L)
-                            paused = true
+                            NfcReflector.pausePolling(adapter).use {
+                                setResult = session.coreSetConfig(resetParams)
+                                NciWorkflowCoordinator.restoreTypeF(
+                                    session = session,
+                                    getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                                    isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                                    onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                                )
+                            }
+                            true
+                        } else {
+                            setResult = session.coreSetConfig(resetParams)
+                            NciWorkflowCoordinator.restoreTypeF(
+                                session = session,
+                                getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                                isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                                onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                            )
+                            false
                         }
-                        transport.coreSetConfig(fallbackParams)
                     } catch (t: Throwable) {
-                        Result.failure(t)
-                    } finally {
-                        if (paused) runCatching { NfcReflector.resumePolling(adapter) }
+                        setResult = Result.failure(t)
+                        false
                     }
-                    snapshotStore.setActiveCardId(null)
-                    return@withContext res.fold(
+                    if (paused) {
+                        delay(NciWorkflowCoordinator.POST_RESTORE_SETTLE_MS)
+                    }
+                    val res = setResult ?: Result.failure(IllegalStateException("Native reset did not run"))
+                    return@withSession res.fold(
                         onSuccess = { rsp ->
                             if (rsp.isOk) {
-                                val hex = randUid.toHexString(":")
+                                snapshotStore.setPendingRestore(false)
+                                snapshotStore.setActiveCardId(null)
+                                val readback = session.coreGetConfig(listOf(NciConstants.PARAM_LA_NFCID1))
+                                    .getOrNull()?.params?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }
+                                    ?.value?.toHexString(":")
                                 NciOperationResult.Success(
-                                    appContext.getString(R.string.nci_reset_random_uid, hex),
-                                    verifiedUidHex = hex,
+                                    message = if (readback != null) {
+                                        appContext.getString(R.string.nci_reset_random_uid, readback)
+                                    } else {
+                                        appContext.getString(R.string.nci_restored_default)
+                                    },
+                                    verifiedUidHex = readback,
                                 )
                             } else {
                                 NciOperationResult.Failure(
@@ -298,54 +674,81 @@ class NciEngine(
                     )
                 }
 
-            var pollingPaused = false
-            val setResult: Result<CoreSetConfigResponse> = try {
-                if (caps.hasPauseResumePolling) {
-                    NfcReflector.pausePolling(adapter, 5_000L)
-                    pollingPaused = true
+                // Restore only the 6 core Type-A parameters in one command, plus Type-F individually.
+                val coreRestoreParams = snapshot.params.filter {
+                    (it.id and 0xFF) in NciConfigBuilder.REQUIRED_SNAPSHOT_PARAM_IDS
                 }
-                transport.coreSetConfig(snapshot.params)
-            } catch (t: Throwable) {
-                Result.failure(t)
-            } finally {
-                if (pollingPaused) {
-                    runCatching { NfcReflector.resumePolling(adapter) }
+                var setResult: Result<CoreSetConfigResponse>? = null
+                val paused = try {
+                    if (caps.hasPauseResumePolling) {
+                        NfcReflector.pausePolling(adapter).use {
+                            setResult = session.coreSetConfig(coreRestoreParams)
+                            NciWorkflowCoordinator.restoreTypeF(
+                                session = session,
+                                getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                                isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                                onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                            )
+                        }
+                        true
+                    } else {
+                        setResult = session.coreSetConfig(coreRestoreParams)
+                        NciWorkflowCoordinator.restoreTypeF(
+                            session = session,
+                            getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                            isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                            onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
+                        )
+                        false
+                    }
+                } catch (t: Throwable) {
+                    setResult = Result.failure(t)
+                    false
                 }
-            }
 
-            val setRsp = setResult.getOrElse { err ->
-                return@withContext NciOperationResult.Failure(
-                    appContext.getString(R.string.nci_restore_failed, err.message ?: err.javaClass.simpleName)
+                val setRsp = (setResult ?: Result.failure(IllegalStateException("Restore did not run")))
+                    .getOrElse { err ->
+                        return@withSession NciOperationResult.Failure(
+                            appContext.getString(R.string.nci_restore_failed, err.message ?: err.javaClass.simpleName)
+                        )
+                    }
+                if (!setRsp.isOk) {
+                    return@withSession NciOperationResult.Failure(
+                        appContext.getString(R.string.nci_rejected_restore, NciConstants.statusName(setRsp.status))
+                    )
+                }
+
+                if (paused) {
+                    delay(NciWorkflowCoordinator.POST_RESTORE_SETTLE_MS)
+                }
+
+                val verifyRsp = session.coreGetConfigWithFallback(NciConstants.CORE_TYPE_A_PARAM_IDS).getOrNull()
+                val readbackHex = verifyRsp?.params
+                    ?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }
+                    ?.value?.toHexString(":")
+
+                snapshotStore.setPendingRestore(false)
+                snapshotStore.setActiveCardId(null)
+
+                NciOperationResult.Success(
+                    message = if (readbackHex != null) {
+                        appContext.getString(R.string.nci_restored_default_uid, readbackHex)
+                    } else {
+                        appContext.getString(R.string.nci_restored_default)
+                    },
+                    verifiedUidHex = readbackHex,
                 )
             }
-            if (!setRsp.isOk) {
-                return@withContext NciOperationResult.Failure(
-                    appContext.getString(R.string.nci_rejected_restore, NciConstants.statusName(setRsp.status))
-                )
-            }
-
-            snapshotStore.setActiveCardId(null)
-            val readback = transport.coreGetConfig(listOf(NciConstants.PARAM_LA_NFCID1)).getOrNull()
-                ?.params?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }?.value?.toHexString(":")
-
-            NciOperationResult.Success(
-                message = if (readback != null) {
-                    appContext.getString(R.string.nci_restored_default_uid, readback)
-                } else {
-                    appContext.getString(R.string.nci_restored_default)
-                },
-                verifiedUidHex = readback,
-            )
         }
     }
 
-    private suspend fun ensureOriginalSnapshotLocked(): String? {
+    private suspend fun ensureOriginalSnapshotLocked(session: NciSessionOps): String? {
         val existing = snapshotStore.getOriginalSnapshot()
         if (existing != null && NciConfigBuilder.isSnapshotComplete(existing.params)) {
             return null
         }
 
-        val rsp = transport.coreGetConfig(NciConstants.DEFAULT_PROBE_PARAM_IDS).getOrElse { err ->
+        val rsp = session.coreGetConfigWithFallback(NciConstants.DEFAULT_PROBE_PARAM_IDS).getOrElse { err ->
             return appContext.getString(R.string.nci_snapshot_failed, err.message ?: err.javaClass.simpleName)
         }
         if (!rsp.isOk) {
@@ -360,12 +763,25 @@ class NciEngine(
             return appContext.getString(R.string.nci_snapshot_external_uid, currentUid.toHexString(":"))
         }
 
-        snapshotStore.saveOriginalSnapshot(
+        val saved = snapshotStore.saveOriginalSnapshot(
             NciConfigSnapshot(
                 params = rsp.params,
                 capturedAtMillis = System.currentTimeMillis(),
             )
         )
+        if (!saved) {
+            return appContext.getString(R.string.nci_snapshot_failed, "SharedPreferences commit failed")
+        }
         return null
+    }
+
+    companion object {
+        @Volatile
+        private var instance: NciEngine? = null
+
+        fun getInstance(context: Context): NciEngine =
+            instance ?: synchronized(this) {
+                instance ?: NciEngine(context.applicationContext).also { instance = it }
+            }
     }
 }

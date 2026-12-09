@@ -1,9 +1,11 @@
 package dev.mimictap.app.nci
 
 import android.nfc.NfcAdapter
+import android.os.Build
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
 data class NfcApiCapabilities(
@@ -17,50 +19,102 @@ data class NfcApiCapabilities(
         get() = hasSendVendorNciMessage && hasVendorNciCallback
 }
 
+data class PixelTypeAProfile(
+    val name: String,
+    val laBitFrameSdd: Byte,
+    val laPlatformConfig: Byte,
+    val laSelInfo: Byte = 0x20,
+    val liARatsTb1: Byte = 0x40,
+) {
+    companion object {
+        val PIXEL_T4T = PixelTypeAProfile("pixel-t4t", laBitFrameSdd = 0x04, laPlatformConfig = 0x00)
+        val CTS_TYPE_4A = PixelTypeAProfile("cts-type-4a", laBitFrameSdd = 0x06, laPlatformConfig = 0x0C)
+
+        fun forManufacturer(manufacturer: String?): PixelTypeAProfile =
+            if ("google".equals(manufacturer, ignoreCase = true)) PIXEL_T4T else CTS_TYPE_4A
+    }
+}
+
 /**
  * Reflection bridge for Android 15/16 hidden/system NFC NCI and OEM Extension APIs.
+ * Caches resolved Classes and Methods to avoid repeated reflection overhead.
  */
 object NfcReflector {
 
     private const val CALLBACK_CLASS_NAME = "android.nfc.NfcAdapter\$NfcVendorNciCallback"
+    private const val OEM_EXT_CLASS_NAME = "android.nfc.NfcOemExtension"
+
+    private val EMULATE_TYPE_A_PARAM_TYPES: Array<Class<*>> = arrayOf(
+        Boolean::class.javaPrimitiveType!!,
+        Byte::class.javaPrimitiveType!!,
+        Byte::class.javaPrimitiveType!!,
+        Byte::class.javaPrimitiveType!!,
+        ByteArray::class.java,
+        Byte::class.javaPrimitiveType!!,
+        ByteArray::class.java,
+    )
+
+    private data class MethodKey(
+        val clazz: Class<*>,
+        val name: String,
+        val paramTypes: List<Class<*>>,
+    )
+
+    private val methodCache = ConcurrentHashMap<MethodKey, Method>()
+
+    @Volatile
+    private var cachedCallbackClass: Class<*>? = null
+
+    @Volatile
+    private var callbackClassLookedUp: Boolean = false
+
+    @Volatile
+    private var cachedCapabilities: NfcApiCapabilities? = null
 
     fun inspectCapabilities(adapter: NfcAdapter?): NfcApiCapabilities {
-        val adapterClass = NfcAdapter::class.java
-        val callbackClass = runCatching { Class.forName(CALLBACK_CLASS_NAME) }.getOrNull()
+        cachedCapabilities?.let { if (adapter != null) return it }
 
-        val hasSendVendor = runCatching {
-            adapterClass.getMethod(
-                "sendVendorNciMessage",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                ByteArray::class.java,
-            )
-        }.isSuccess
+        val adapterClass = adapter?.javaClass ?: NfcAdapter::class.java
+        val callbackClass = getCallbackClassOrNull()
 
-        val hasRegisterCallback = callbackClass != null && runCatching {
-            adapterClass.getMethod("registerNfcVendorNciCallback", Executor::class.java, callbackClass)
-            adapterClass.getMethod("unregisterNfcVendorNciCallback", callbackClass)
-        }.isSuccess
+        val hasSendVendor = findMethodOrNull(
+            adapterClass,
+            "sendVendorNciMessage",
+            Int::class.javaPrimitiveType!!,
+            Int::class.javaPrimitiveType!!,
+            Int::class.javaPrimitiveType!!,
+            ByteArray::class.java,
+        ) != null
+
+        val hasRegisterCallback = callbackClass != null &&
+            findMethodOrNull(adapterClass, "registerNfcVendorNciCallback", Executor::class.java, callbackClass) != null &&
+            findMethodOrNull(adapterClass, "unregisterNfcVendorNciCallback", callbackClass) != null
 
         val oemExt = adapter?.let { runCatching { getOemExtension(it) }.getOrNull() }
-        val oemClass = oemExt?.javaClass
-            ?: runCatching { Class.forName("android.nfc.NfcOemExtension") }.getOrNull()
+        val oemClass = oemExt?.javaClass ?: runCatching { Class.forName(OEM_EXT_CLASS_NAME) }.getOrNull()
 
-        val hasPauseResume = oemClass != null &&
+        val hasOemPauseResume = oemClass != null &&
             findPausePollingMethod(oemClass) != null &&
-            runCatching { oemClass.getMethod("resumePolling") }.isSuccess
+            findMethodOrNull(oemClass, "resumePolling") != null
+
+        val hasHiddenAdapterPauseResume =
+            findMethodOrNull(adapterClass, "pausePolling", Int::class.javaPrimitiveType!!) != null &&
+                findMethodOrNull(adapterClass, "resumePolling") != null
 
         val hasPixelEmulate = oemClass != null &&
-            oemClass.methods.any { it.name == "emulateNfcTechnologyATag" }
+            findMethodOrNull(oemClass, "emulateNfcTechnologyATag", *EMULATE_TYPE_A_PARAM_TYPES) != null
 
-        return NfcApiCapabilities(
+        val caps = NfcApiCapabilities(
             hasNfcOemExtension = oemExt != null || oemClass != null,
-            hasPauseResumePolling = hasPauseResume,
+            hasPauseResumePolling = hasOemPauseResume || hasHiddenAdapterPauseResume,
             hasSendVendorNciMessage = hasSendVendor,
             hasVendorNciCallback = hasRegisterCallback,
             hasPixelEmulateTypeATag = hasPixelEmulate,
         )
+        if (adapter != null) {
+            cachedCapabilities = caps
+        }
+        return caps
     }
 
     fun registerVendorNciCallback(
@@ -69,11 +123,12 @@ object NfcReflector {
         onResponse: (gid: Int, oid: Int, payload: ByteArray) -> Unit,
         onNotification: (gid: Int, oid: Int, payload: ByteArray) -> Unit = { _, _, _ -> },
     ): AutoCloseable {
-        val callbackInterface = Class.forName(CALLBACK_CLASS_NAME)
+        val callbackInterface = getCallbackClassOrNull()
+            ?: throw ClassNotFoundException(CALLBACK_CLASS_NAME)
         val proxy = Proxy.newProxyInstance(
             callbackInterface.classLoader,
             arrayOf(callbackInterface),
-        ) { _, method, args ->
+        ) { proxyObj, method, args ->
             when (method.name) {
                 "onVendorNciResponse" -> {
                     val gid = (args?.getOrNull(0) as? Int) ?: 0
@@ -90,18 +145,20 @@ object NfcReflector {
                     null
                 }
                 "toString" -> "MimicTapNfcVendorNciCallback"
-                "hashCode" -> System.identityHashCode(this)
-                "equals" -> false
+                "hashCode" -> System.identityHashCode(proxyObj)
+                "equals" -> args != null && args.size == 1 && proxyObj === args[0]
                 else -> null
             }
         }
 
-        val registerMethod = NfcAdapter::class.java.getMethod(
+        val registerMethod = requireMethod(
+            adapter.javaClass,
             "registerNfcVendorNciCallback",
             Executor::class.java,
             callbackInterface,
         )
-        val unregisterMethod = NfcAdapter::class.java.getMethod(
+        val unregisterMethod = requireMethod(
+            adapter.javaClass,
             "unregisterNfcVendorNciCallback",
             callbackInterface,
         )
@@ -122,58 +179,152 @@ object NfcReflector {
         oid: Int,
         payload: ByteArray,
     ): Int {
-        val method = NfcAdapter::class.java.getMethod(
+        val method = requireMethod(
+            adapter.javaClass,
             "sendVendorNciMessage",
-            Int::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType!!,
+            Int::class.javaPrimitiveType!!,
+            Int::class.javaPrimitiveType!!,
             ByteArray::class.java,
         )
         return (invokeUnwrapping { method.invoke(adapter, mt, gid, oid, payload) } as? Int) ?: -1
     }
 
-    fun pausePolling(adapter: NfcAdapter, timeoutMs: Long = 5_000L) {
-        val oem = getOemExtension(adapter)
-        val method = findPausePollingMethod(oem.javaClass)
-            ?: throw NoSuchMethodException("NfcOemExtension.pausePolling not found")
-        val arg: Any = if (method.parameterTypes[0] == Int::class.javaPrimitiveType) {
-            timeoutMs.toInt()
-        } else {
-            timeoutMs
+    /**
+     * Pauses NFC polling via NfcOemExtension.pausePolling(long/int), falling back to
+     * hidden NfcAdapter.pausePolling(int) if OEM extension is unavailable.
+     * Returns an AutoCloseable that resumes polling on close.
+     */
+    fun pausePolling(adapter: NfcAdapter, timeoutMs: Long = 40_000L): AutoCloseable {
+        val oem = runCatching { getOemExtension(adapter) }.getOrNull()
+        if (oem != null) {
+            val pauseMethod = findPausePollingMethod(oem.javaClass)
+            val resumeMethod = findMethodOrNull(oem.javaClass, "resumePolling")
+            if (pauseMethod != null && resumeMethod != null) {
+                val arg: Any = if (pauseMethod.parameterTypes[0] == Int::class.javaPrimitiveType) {
+                    timeoutMs.toInt()
+                } else {
+                    timeoutMs
+                }
+                val result = invokeUnwrapping { pauseMethod.invoke(oem, arg) }
+                verifyPollingReturn(result, "pause")
+                return AutoCloseable {
+                    val resumeRes = invokeUnwrapping { resumeMethod.invoke(oem) }
+                    verifyPollingReturn(resumeRes, "resume")
+                }
+            }
         }
-        invokeUnwrapping { method.invoke(oem, arg) }
+
+        val hiddenPause = findMethodOrNull(adapter.javaClass, "pausePolling", Int::class.javaPrimitiveType!!)
+        val hiddenResume = findMethodOrNull(adapter.javaClass, "resumePolling")
+        if (hiddenPause != null && hiddenResume != null) {
+            val result = invokeUnwrapping { hiddenPause.invoke(adapter, timeoutMs.toInt()) }
+            verifyPollingReturn(result, "pause")
+            return AutoCloseable {
+                val resumeRes = invokeUnwrapping { hiddenResume.invoke(adapter) }
+                verifyPollingReturn(resumeRes, "resume")
+            }
+        }
+
+        throw NoSuchMethodException("Neither NfcOemExtension.pausePolling nor NfcAdapter.pausePolling was found")
     }
 
     fun resumePolling(adapter: NfcAdapter) {
-        val oem = getOemExtension(adapter)
-        val method = oem.javaClass.getMethod("resumePolling")
-        invokeUnwrapping { method.invoke(oem) }
+        val oem = runCatching { getOemExtension(adapter) }.getOrNull()
+        if (oem != null) {
+            val resumeMethod = findMethodOrNull(oem.javaClass, "resumePolling")
+            if (resumeMethod != null) {
+                val res = invokeUnwrapping { resumeMethod.invoke(oem) }
+                verifyPollingReturn(res, "resume")
+                return
+            }
+        }
+        val hiddenResume = requireMethod(adapter.javaClass, "resumePolling")
+        val res = invokeUnwrapping { hiddenResume.invoke(adapter) }
+        verifyPollingReturn(res, "resume")
     }
 
     /**
-     * Pixel-specific Android 15/16 OEM API fallback (`NfcOemExtension.emulateNfcTechnologyATag`).
-     * Passing null restores default UID behavior on supported Pixel builds.
+     * Android 15/16 OEM API (`NfcOemExtension.emulateNfcTechnologyATag`).
+     * Signature: int emulateNfcTechnologyATag(boolean enabled, byte laBitFrameSdd,
+     *   byte laPlatformConfig, byte laSelInfo, byte[] uid, byte liARatsTb1, byte[] histBy)
+     * Passing uid = null disables emulation and restores default UID behavior.
      */
-    fun emulatePixelTypeATag(adapter: NfcAdapter, uid: ByteArray?): Boolean {
+    fun emulatePixelTypeATag(
+        adapter: NfcAdapter,
+        uid: ByteArray?,
+        profile: PixelTypeAProfile = PixelTypeAProfile.forManufacturer(Build.MANUFACTURER),
+    ): Boolean {
         val oem = getOemExtension(adapter)
-        val method = oem.javaClass.methods.firstOrNull {
-            it.name == "emulateNfcTechnologyATag" &&
-                it.parameterCount == 1 &&
-                it.parameterTypes[0] == ByteArray::class.java
-        } ?: throw NoSuchMethodException("NfcOemExtension.emulateNfcTechnologyATag(byte[]) not found")
-        val res = invokeUnwrapping { method.invoke(oem, uid) }
-        return (res as? Boolean) ?: true
+        val method = requireMethod(oem.javaClass, "emulateNfcTechnologyATag", *EMULATE_TYPE_A_PARAM_TYPES)
+        val enabled = uid != null
+        val uidArg = uid?.copyOf() ?: ByteArray(4)
+        val res = invokeUnwrapping {
+            method.invoke(
+                oem,
+                enabled,
+                profile.laBitFrameSdd,
+                profile.laPlatformConfig,
+                profile.laSelInfo,
+                uidArg,
+                profile.liARatsTb1,
+                null,
+            )
+        }
+        return when (res) {
+            is Int -> when (res) {
+                0 -> true
+                1 -> throw IllegalStateException("NFC is disabled (OEM status 1)")
+                2 -> throw IllegalStateException("NFC controller rejected Type-A emulation (OEM status 2)")
+                else -> throw IllegalStateException("Unknown NFC OEM status: $res")
+            }
+            is Boolean -> res
+            null -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: null")
+            else -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: $res")
+        }
+    }
+
+    private fun verifyPollingReturn(result: Any?, action: String) {
+        if (result is Int && result != 1 && result != 2) {
+            throw IllegalStateException("Could not $action NFC polling (status=$result)")
+        }
     }
 
     private fun getOemExtension(adapter: NfcAdapter): Any {
-        val method = NfcAdapter::class.java.getMethod("getNfcOemExtension")
+        val method = requireMethod(adapter.javaClass, "getNfcOemExtension")
         return invokeUnwrapping { method.invoke(adapter) }
             ?: throw IllegalStateException("getNfcOemExtension() returned null")
     }
 
-    private fun findPausePollingMethod(oemClass: Class<*>): Method? {
-        return runCatching { oemClass.getMethod("pausePolling", Long::class.javaPrimitiveType) }.getOrNull()
-            ?: runCatching { oemClass.getMethod("pausePolling", Int::class.javaPrimitiveType) }.getOrNull()
+    private fun getCallbackClassOrNull(): Class<*>? {
+        if (!callbackClassLookedUp) {
+            cachedCallbackClass = runCatching { Class.forName(CALLBACK_CLASS_NAME) }.getOrNull()
+            callbackClassLookedUp = true
+        }
+        return cachedCallbackClass
+    }
+
+    private fun findPausePollingMethod(oemClass: Class<*>): Method? =
+        findMethodOrNull(oemClass, "pausePolling", Long::class.javaPrimitiveType!!)
+            ?: findMethodOrNull(oemClass, "pausePolling", Int::class.javaPrimitiveType!!)
+
+    private fun requireMethod(clazz: Class<*>, name: String, vararg paramTypes: Class<*>): Method =
+        findMethodOrNull(clazz, name, *paramTypes)
+            ?: throw NoSuchMethodException("${clazz.name}.$name(${paramTypes.joinToString { it.simpleName }})")
+
+    private fun findMethodOrNull(clazz: Class<*>, name: String, vararg paramTypes: Class<*>): Method? {
+        val key = MethodKey(clazz, name, paramTypes.toList())
+        methodCache[key]?.let { return it }
+        val resolved = runCatching { clazz.getMethod(name, *paramTypes) }.getOrNull()
+            ?: runCatching {
+                clazz.getDeclaredMethod(name, *paramTypes).apply {
+                    runCatching { isAccessible = true }
+                }
+            }.getOrNull()
+        if (resolved != null) {
+            methodCache[key] = resolved
+        }
+        return resolved
     }
 
     private inline fun <T> invokeUnwrapping(block: () -> T): T {

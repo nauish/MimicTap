@@ -30,7 +30,7 @@ class CardTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val engine = NciEngine(applicationContext)
+        val engine = NciEngine.getInstance(applicationContext)
         val repo = CardRepository(applicationContext)
         val activeId = engine.snapshotStore.getActiveCardId()
 
@@ -72,7 +72,7 @@ class CardTileService : TileService() {
 
     private fun refreshTileState() {
         val tile = qsTile ?: return
-        val engine = NciEngine(applicationContext)
+        val engine = NciEngine.getInstance(applicationContext)
         val repo = CardRepository(applicationContext)
         val adapter = engine.transport.getAdapter()
 

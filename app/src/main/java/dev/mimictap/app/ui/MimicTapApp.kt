@@ -139,7 +139,7 @@ fun MimicTapApp(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val engine = remember(context) { NciEngine(context.applicationContext) }
+    val engine = remember(context) { NciEngine.getInstance(context.applicationContext) }
     val repository = remember(context) { CardRepository(context.applicationContext) }
 
     var selectedTab by remember { mutableStateOf(MimicTab.CARDS) }

@@ -25,6 +25,7 @@ object NciConstants {
     const val STATUS_SYNTAX_ERROR = 0x05
     const val STATUS_SEMANTIC_ERROR = 0x06
     const val STATUS_INVALID_PARAM = 0x09
+    const val STATUS_MESSAGE_SIZE_EXCEEDED = 0x0A
 
     // Parameter IDs relevant to ISO 14443-A UID emulation & Type-F muting
     const val PARAM_LA_BIT_FRAME_SDD = 0x30
@@ -33,8 +34,32 @@ object NciConstants {
     const val PARAM_LA_NFCID1 = 0x33
     const val PARAM_LF_PROTOCOL = 0x50
     const val PARAM_LF_T3T_FLAGS2 = 0x53
-    const val PARAM_LF_T3T_RD_ALLOWED = 0x58
+    const val PARAM_LF_T3T_RD_ALLOWED = 0x55
+    const val PARAM_LI_A_RATS_TB1 = 0x58
+    const val PARAM_LI_A_HIST_BY = 0x59
     const val PARAM_NFCC_CONFIG_CONTROL = 0x85
+
+    val CORE_TYPE_A_PARAM_IDS: List<Int> = listOf(
+        PARAM_NFCC_CONFIG_CONTROL,
+        PARAM_LA_BIT_FRAME_SDD,
+        PARAM_LA_PLATFORM_CONFIG,
+        PARAM_LA_SEL_INFO,
+        PARAM_LA_NFCID1,
+        PARAM_LI_A_RATS_TB1,
+    )
+
+    val VERIFY_TYPE_A_PARAM_IDS: List<Int> = listOf(
+        PARAM_LA_BIT_FRAME_SDD,
+        PARAM_LA_PLATFORM_CONFIG,
+        PARAM_LA_SEL_INFO,
+        PARAM_LA_NFCID1,
+        PARAM_LI_A_RATS_TB1,
+    )
+
+    val TYPE_F_MUTE_PARAM_IDS: List<Int> = listOf(
+        PARAM_LF_PROTOCOL,
+        PARAM_LF_T3T_FLAGS2,
+    )
 
     val DEFAULT_PROBE_PARAM_IDS: List<Int> = listOf(
         PARAM_LA_BIT_FRAME_SDD,
@@ -44,6 +69,8 @@ object NciConstants {
         PARAM_LF_PROTOCOL,
         PARAM_LF_T3T_FLAGS2,
         PARAM_LF_T3T_RD_ALLOWED,
+        PARAM_LI_A_RATS_TB1,
+        PARAM_LI_A_HIST_BY,
         PARAM_NFCC_CONFIG_CONTROL,
     )
 
@@ -55,6 +82,8 @@ object NciConstants {
         PARAM_LF_PROTOCOL -> "LF_PROTOCOL"
         PARAM_LF_T3T_FLAGS2 -> "LF_T3T_FLAGS2"
         PARAM_LF_T3T_RD_ALLOWED -> "LF_T3T_RD_ALLOWED"
+        PARAM_LI_A_RATS_TB1 -> "LI_A_RATS_TB1"
+        PARAM_LI_A_HIST_BY -> "LI_A_HIST_BY"
         PARAM_NFCC_CONFIG_CONTROL -> "NFCC_CONFIG_CONTROL"
         else -> "PARAM_0x${(id and 0xFF).toString(16).uppercase().padStart(2, '0')}"
     }
@@ -67,6 +96,7 @@ object NciConstants {
         STATUS_SYNTAX_ERROR -> "STATUS_SYNTAX_ERROR (0x05)"
         STATUS_SEMANTIC_ERROR -> "STATUS_SEMANTIC_ERROR (0x06)"
         STATUS_INVALID_PARAM -> "STATUS_INVALID_PARAM (0x09)"
+        STATUS_MESSAGE_SIZE_EXCEEDED -> "STATUS_MESSAGE_SIZE_EXCEEDED (0x0A)"
         else -> "STATUS_0x${(status and 0xFF).toString(16).uppercase().padStart(2, '0')}"
     }
 

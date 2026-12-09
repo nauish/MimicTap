@@ -34,7 +34,7 @@ class NciSnapshotStore(context: Context) {
         }.getOrNull()
     }
 
-    fun saveOriginalSnapshot(snapshot: NciConfigSnapshot) {
+    fun saveOriginalSnapshot(snapshot: NciConfigSnapshot): Boolean {
         val arr = JSONArray()
         for (param in snapshot.params) {
             arr.put(
@@ -46,12 +46,54 @@ class NciSnapshotStore(context: Context) {
         val root = JSONObject()
             .put("capturedAt", snapshot.capturedAtMillis)
             .put("params", arr)
-        prefs.edit().putString(KEY_ORIGINAL_SNAPSHOT, root.toString()).apply()
+        return prefs.edit().putString(KEY_ORIGINAL_SNAPSHOT, root.toString()).commit()
     }
 
     fun clearOriginalSnapshot() {
-        prefs.edit().remove(KEY_ORIGINAL_SNAPSHOT).apply()
+        prefs.edit().remove(KEY_ORIGINAL_SNAPSHOT).commit()
     }
+
+    fun getTypeFOriginals(): List<NciParam> {
+        val raw = prefs.getString(KEY_TYPE_F_ORIGINALS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(NciParam(id = obj.getInt("id"), value = hexToBytes(obj.getString("hex"))))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun isTypeFMuted(): Boolean = prefs.getBoolean(KEY_TYPE_F_MUTED, false)
+
+    fun saveTypeFOriginals(params: List<NciParam>): Boolean {
+        val arr = JSONArray()
+        for (param in params) {
+            arr.put(
+                JSONObject()
+                    .put("id", param.id)
+                    .put("hex", param.value.joinToString("") { "%02X".format(it.toInt() and 0xFF) })
+            )
+        }
+        return prefs.edit()
+            .putString(KEY_TYPE_F_ORIGINALS, arr.toString())
+            .putBoolean(KEY_TYPE_F_MUTED, true)
+            .commit()
+    }
+
+    fun clearTypeFOriginals() {
+        prefs.edit()
+            .remove(KEY_TYPE_F_ORIGINALS)
+            .remove(KEY_TYPE_F_MUTED)
+            .commit()
+    }
+
+    fun isPendingRestore(): Boolean = prefs.getBoolean(KEY_PENDING_RESTORE, false)
+
+    fun setPendingRestore(pending: Boolean): Boolean =
+        prefs.edit().putBoolean(KEY_PENDING_RESTORE, pending).commit()
 
     fun getActiveCardId(): String? = prefs.getString(KEY_ACTIVE_CARD_ID, null)
 
@@ -117,5 +159,8 @@ class NciSnapshotStore(context: Context) {
         private const val KEY_COMPACT_MODE = "compact_mode"
         private const val KEY_BACKEND_MODE = "backend_mode"
         private const val KEY_APP_LOCK = "app_lock_enabled"
+        private const val KEY_TYPE_F_ORIGINALS = "type_f_originals_v1"
+        private const val KEY_TYPE_F_MUTED = "type_f_muted"
+        private const val KEY_PENDING_RESTORE = "pending_restore"
     }
 }
