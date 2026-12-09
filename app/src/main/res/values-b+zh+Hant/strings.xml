@@ -157,6 +157,9 @@
     <string name="shortcut_switched_to">已切換至 %1$s</string>
     <string name="shortcut_invalid_uid">無效的 UID</string>
     <string name="shortcut_toggle_label">切換 %1$s</string>
+    <string name="shortcut_unlock_required">請先解鎖裝置再切換 NFC 卡片</string>
+    <string name="shortcut_unauthorized">捷徑驗證失效，請重新建立捷徑</string>
+    <string name="startup_recovered">已自動恢復未完成的 NFC 還原：%1$s</string>
 
     <!-- NCI Engine status messages -->
     <string name="nci_hw_unavailable">此裝置不支援 NFC。</string>
@@ -177,6 +180,7 @@
     <string name="nci_reset_failed">重設失敗：%1$s</string>
     <string name="nci_restore_failed">還原失敗：%1$s</string>
     <string name="nci_rejected_restore">NFC 晶片拒絕還原（%1$s）</string>
+    <string name="nci_restore_verify_mismatch">未能完整還原原始 NFC 設定（目前 UID：%1$s）</string>
     <string name="nci_restored_default">已還原為系統預設</string>
     <string name="nci_restored_default_uid">已還原為系統預設（%1$s）</string>
     <string name="nci_snapshot_failed">無法建立原始 NFC 設定快照（%1$s）</string>

@@ -4,7 +4,9 @@ import android.content.Context
 import dev.mimictap.app.R
 import dev.mimictap.app.model.NfcCard
 import dev.mimictap.app.nci.NciConstants.toHexString
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -168,6 +170,29 @@ object NciConfigBuilder {
     }
 
     /**
+     * Verifies that the controller has been cleanly restored to [expectedSnapshot]:
+     * - All non-UID core parameters (0x85, 0x30, 0x31, 0x32, 0x58) must match byte-for-byte.
+     * - LA_NFCID1 (0x33) must either match byte-for-byte OR be a valid 4-byte random UID
+     *   (`08:xx:xx:xx`) when the original snapshot was random (controllers like ST54L rotate
+     *   random UID bytes upon returning NFCC_CONFIG_CONTROL=0x01).
+     */
+    fun verifyRestoredOriginalConfig(
+        expectedSnapshot: List<NciParam>,
+        actualReadback: List<NciParam>,
+    ): Boolean {
+        val nonUidIds = NciConstants.CORE_TYPE_A_PARAM_IDS.filter { it != NciConstants.PARAM_LA_NFCID1 }
+        if (!paramsMatchExact(expectedSnapshot, actualReadback, nonUidIds)) {
+            return false
+        }
+        val expUid = expectedSnapshot.firstOrNull { (it.id and 0xFF) == NciConstants.PARAM_LA_NFCID1 }?.value
+            ?: return false
+        val actUid = actualReadback.firstOrNull { (it.id and 0xFF) == NciConstants.PARAM_LA_NFCID1 }?.value
+            ?: return false
+        if (expUid.contentEquals(actUid)) return true
+        return isRandomDefaultUid(expUid) && isRandomDefaultUid(actUid)
+    }
+
+    /**
      * Resolves whether to try the Android NFC OEM API first for a given [backendMode]
      * (0 = Auto: OEM API first, fallback to Raw NCI; 1 = Raw NCI only; 2 = OEM API only).
      */
@@ -207,6 +232,24 @@ sealed interface RawApplyError {
     data class SetConfigFailed(val message: String) : RawApplyError
     data class SetConfigRejected(val status: Int, val invalidParamIds: List<Int>) : RawApplyError
     data class ReadbackMismatch(val expectedHex: String, val actualHex: String) : RawApplyError
+}
+
+sealed interface RawRestoreOutcome {
+    data class Success(
+        val verifiedUid: ByteArray?,
+        val skippedWrite: Boolean,
+        val typeFRestored: Boolean,
+    ) : RawRestoreOutcome
+
+    data class Failure(
+        val error: RawRestoreError,
+    ) : RawRestoreOutcome
+}
+
+sealed interface RawRestoreError {
+    data class SetConfigFailed(val message: String) : RawRestoreError
+    data class SetConfigRejected(val status: Int, val invalidParamIds: List<Int>) : RawRestoreError
+    data class VerifyMismatch(val actualUidHex: String) : RawRestoreError
 }
 
 /**
@@ -323,6 +366,105 @@ object NciWorkflowCoordinator {
             verifiedUid = verification.actualUid ?: uid.copyOf(),
             exactProfile = verification.exactProfile,
             reappliedAfterResume = reapplied,
+        )
+    }
+
+    /**
+     * Executes the full Raw NCI restore workflow:
+     * 1. Pre-check read-only CORE_GET_CONFIG: if hardware already matches [originalSnapshot]
+     *    (all non-UID core params exact, UID exact or valid random 08:xx:xx:xx), skip the
+     *    Type-A write entirely (and only restore Type-F if still muted).
+     * 2. Otherwise pause polling -> CORE_SET_CONFIG (6 core params) + restoreTypeF -> resume polling.
+     * 3. Wait POST_RESTORE_SETTLE_MS and read back CORE_TYPE_A_PARAM_IDS to verify clean restoration.
+     */
+    suspend fun restoreRawOriginal(
+        session: NciSessionOps,
+        originalSnapshot: List<NciParam>,
+        withPausedPolling: suspend (block: suspend () -> Unit) -> Boolean,
+        getTypeFOriginals: () -> List<NciParam>,
+        isTypeFMuted: () -> Boolean,
+        onClearTypeFOriginals: () -> Unit,
+        delayFn: suspend (Long) -> Unit = { delay(it) },
+    ): RawRestoreOutcome {
+        val coreRestoreParams = originalSnapshot.filter {
+            (it.id and 0xFF) in NciConfigBuilder.REQUIRED_SNAPSHOT_PARAM_IDS
+        }
+
+        // Fast-path: skip pausePolling + SET_CONFIG if hardware is already back at original config.
+        val preCheck = session.coreGetConfigWithFallback(NciConstants.CORE_TYPE_A_PARAM_IDS).getOrNull()
+        if (preCheck != null && preCheck.isOk &&
+            NciConfigBuilder.verifyRestoredOriginalConfig(coreRestoreParams, preCheck.params)
+        ) {
+            val typeFOk = if (isTypeFMuted()) {
+                var ok = false
+                runCatching {
+                    withPausedPolling {
+                        ok = restoreTypeF(session, getTypeFOriginals, isTypeFMuted, onClearTypeFOriginals)
+                    }
+                }
+                ok
+            } else {
+                true
+            }
+            val currentUid = preCheck.params.firstOrNull { (it.id and 0xFF) == NciConstants.PARAM_LA_NFCID1 }?.value
+            return RawRestoreOutcome.Success(
+                verifiedUid = currentUid,
+                skippedWrite = true,
+                typeFRestored = typeFOk,
+            )
+        }
+
+        var setResult: Result<CoreSetConfigResponse>? = null
+        var typeFRestored = true
+        val paused = try {
+            withPausedPolling {
+                setResult = session.coreSetConfig(coreRestoreParams)
+                typeFRestored = restoreTypeF(
+                    session = session,
+                    getTypeFOriginals = getTypeFOriginals,
+                    isTypeFMuted = isTypeFMuted,
+                    onClearTypeFOriginals = onClearTypeFOriginals,
+                )
+            }
+        } catch (t: Throwable) {
+            return RawRestoreOutcome.Failure(
+                RawRestoreError.SetConfigFailed(t.message ?: t.javaClass.simpleName)
+            )
+        }
+
+        val setRsp = (setResult ?: Result.failure(IllegalStateException("Restore did not run")))
+            .getOrElse { err ->
+                return RawRestoreOutcome.Failure(
+                    RawRestoreError.SetConfigFailed(err.message ?: err.javaClass.simpleName)
+                )
+            }
+        if (!setRsp.isOk) {
+            return RawRestoreOutcome.Failure(
+                RawRestoreError.SetConfigRejected(setRsp.status, setRsp.invalidParamIds)
+            )
+        }
+
+        if (paused) {
+            delayFn(POST_RESTORE_SETTLE_MS)
+        }
+
+        val verifyRsp = session.coreGetConfigWithFallback(NciConstants.CORE_TYPE_A_PARAM_IDS).getOrNull()
+        val actualUid = verifyRsp?.params
+            ?.firstOrNull { (it.id and 0xFF) == NciConstants.PARAM_LA_NFCID1 }
+            ?.value
+
+        if (verifyRsp == null || !verifyRsp.isOk ||
+            !NciConfigBuilder.verifyRestoredOriginalConfig(coreRestoreParams, verifyRsp.params)
+        ) {
+            return RawRestoreOutcome.Failure(
+                RawRestoreError.VerifyMismatch(actualUid?.toHexString(":") ?: "?")
+            )
+        }
+
+        return RawRestoreOutcome.Success(
+            verifiedUid = actualUid,
+            skippedWrite = false,
+            typeFRestored = typeFRestored,
         )
     }
 
@@ -704,73 +846,68 @@ class NciEngine(
                     )
                 }
 
-                // Restore only the 6 core Type-A parameters in one command, plus Type-F individually.
-                val coreRestoreParams = snapshot.params.filter {
-                    (it.id and 0xFF) in NciConfigBuilder.REQUIRED_SNAPSHOT_PARAM_IDS
-                }
-                var setResult: Result<CoreSetConfigResponse>? = null
-                val paused = try {
-                    if (caps.hasPauseResumePolling) {
-                        NfcReflector.pausePolling(adapter).use {
-                            setResult = session.coreSetConfig(coreRestoreParams)
-                            NciWorkflowCoordinator.restoreTypeF(
-                                session = session,
-                                getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
-                                isTypeFMuted = { snapshotStore.isTypeFMuted() },
-                                onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
-                            )
+                val outcome = NciWorkflowCoordinator.restoreRawOriginal(
+                    session = session,
+                    originalSnapshot = snapshot.params,
+                    withPausedPolling = { block ->
+                        if (caps.hasPauseResumePolling) {
+                            NfcReflector.pausePolling(adapter).use {
+                                block()
+                            }
+                            true
+                        } else {
+                            block()
+                            false
                         }
-                        true
-                    } else {
-                        setResult = session.coreSetConfig(coreRestoreParams)
-                        NciWorkflowCoordinator.restoreTypeF(
-                            session = session,
-                            getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
-                            isTypeFMuted = { snapshotStore.isTypeFMuted() },
-                            onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
-                        )
-                        false
-                    }
-                } catch (t: Throwable) {
-                    setResult = Result.failure(t)
-                    false
-                }
-
-                val setRsp = (setResult ?: Result.failure(IllegalStateException("Restore did not run")))
-                    .getOrElse { err ->
-                        return@withSession NciOperationResult.Failure(
-                            appContext.getString(R.string.nci_restore_failed, err.message ?: err.javaClass.simpleName)
-                        )
-                    }
-                if (!setRsp.isOk) {
-                    return@withSession NciOperationResult.Failure(
-                        appContext.getString(R.string.nci_rejected_restore, NciConstants.statusName(setRsp.status))
-                    )
-                }
-
-                if (paused) {
-                    delay(NciWorkflowCoordinator.POST_RESTORE_SETTLE_MS)
-                }
-
-                val verifyRsp = session.coreGetConfigWithFallback(NciConstants.CORE_TYPE_A_PARAM_IDS).getOrNull()
-                val readbackHex = verifyRsp?.params
-                    ?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }
-                    ?.value?.toHexString(":")
-
-                snapshotStore.setPendingRestore(false)
-                snapshotStore.setLastActiveBackend(0)
-                snapshotStore.setActiveCardId(null)
-
-                NciOperationResult.Success(
-                    message = if (readbackHex != null) {
-                        appContext.getString(R.string.nci_restored_default_uid, readbackHex)
-                    } else {
-                        appContext.getString(R.string.nci_restored_default)
                     },
-                    verifiedUidHex = readbackHex,
+                    getTypeFOriginals = { snapshotStore.getTypeFOriginals() },
+                    isTypeFMuted = { snapshotStore.isTypeFMuted() },
+                    onClearTypeFOriginals = { snapshotStore.clearTypeFOriginals() },
                 )
+
+                when (outcome) {
+                    is RawRestoreOutcome.Success -> {
+                        val readbackHex = outcome.verifiedUid?.toHexString(":")
+                        // Keep pendingRestore=true only if Type-F restore was incomplete so startup recovery retries it.
+                        snapshotStore.setPendingRestore(!outcome.typeFRestored)
+                        snapshotStore.setLastActiveBackend(0)
+                        snapshotStore.setActiveCardId(null)
+                        NciOperationResult.Success(
+                            message = if (readbackHex != null) {
+                                appContext.getString(R.string.nci_restored_default_uid, readbackHex)
+                            } else {
+                                appContext.getString(R.string.nci_restored_default)
+                            },
+                            verifiedUidHex = readbackHex,
+                        )
+                    }
+                    is RawRestoreOutcome.Failure -> when (val err = outcome.error) {
+                        is RawRestoreError.SetConfigFailed -> NciOperationResult.Failure(
+                            appContext.getString(R.string.nci_restore_failed, err.message)
+                        )
+                        is RawRestoreError.SetConfigRejected -> NciOperationResult.Failure(
+                            appContext.getString(R.string.nci_rejected_restore, NciConstants.statusName(err.status))
+                        )
+                        is RawRestoreError.VerifyMismatch -> NciOperationResult.Failure(
+                            appContext.getString(R.string.nci_restore_verify_mismatch, err.actualUidHex)
+                        )
+                    }
+                }
             }
         }
+    }
+
+    /**
+     * Startup recovery: if a previous restore or Type-F unmute was interrupted
+     * (no active card is selected, yet pendingRestore or type_f_muted is still set),
+     * automatically completes restoration (short-circuiting if hardware is already clean).
+     */
+    suspend fun recoverPendingRestoreIfNeeded(): NciOperationResult? {
+        if (snapshotStore.getActiveCardId() != null) return null
+        if (!snapshotStore.isPendingRestore() && !snapshotStore.isTypeFMuted()) return null
+        val adapter = transport.getAdapter() ?: return null
+        if (!adapter.isEnabled || !transport.hasWriteSecureSettings()) return null
+        return restoreOriginalConfig()
     }
 
     private suspend fun ensureOriginalSnapshotLocked(session: NciSessionOps): String? {
@@ -809,6 +946,13 @@ class NciEngine(
     companion object {
         @Volatile
         private var instance: NciEngine? = null
+
+        /**
+         * Process-level CoroutineScope for Quick Settings Tile and Shortcut actions so
+         * in-flight NCI transactions (pausePolling -> SET_CONFIG -> resumePolling -> verify)
+         * are never cancelled mid-flight when a TileService or translucent Activity is destroyed.
+         */
+        val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun getInstance(context: Context): NciEngine =
             instance ?: synchronized(this) {

@@ -4,10 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.nfc.NfcAdapter
+import dev.mimictap.app.quick.CardTileService
 
 /**
  * Clears stale active-card state on device reboot or when NFC is turned off,
- * since the NFCC resets its volatile configuration when power-cycled.
+ * since the NFCC resets its volatile configuration when power-cycled, and
+ * prompts Quick Settings Tile refresh on NFC adapter state transitions.
  */
 class BootAndNfcStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -18,6 +20,7 @@ class BootAndNfcStateReceiver : BroadcastReceiver() {
                 store.setPendingRestore(false)
                 store.setLastActiveBackend(0)
                 store.clearTypeFOriginals()
+                CardTileService.requestRefresh(context)
             }
             NfcAdapter.ACTION_ADAPTER_STATE_CHANGED -> {
                 val state = intent.getIntExtra(NfcAdapter.EXTRA_ADAPTER_STATE, NfcAdapter.STATE_OFF)
@@ -26,6 +29,9 @@ class BootAndNfcStateReceiver : BroadcastReceiver() {
                     store.setPendingRestore(false)
                     store.setLastActiveBackend(0)
                     store.clearTypeFOriginals()
+                }
+                if (state == NfcAdapter.STATE_OFF || state == NfcAdapter.STATE_ON) {
+                    CardTileService.requestRefresh(context)
                 }
             }
         }

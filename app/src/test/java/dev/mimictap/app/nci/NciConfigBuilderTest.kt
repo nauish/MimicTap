@@ -145,4 +145,35 @@ class NciConfigBuilderTest {
         assertTrue(NciConfigBuilder.shouldTryOemFirst(2, bothCaps))
         assertFalse(NciConfigBuilder.shouldFallbackToRawNci(2, bothCaps))
     }
+
+    @Test
+    fun verifyRestoredOriginalConfig_acceptsExactAndRotatedRandomUidAndRejectsStatic() {
+        val snap = listOf(
+            NciParam(0x85, byteArrayOf(0x01)),
+            NciParam(0x30, byteArrayOf(0x04)),
+            NciParam(0x31, byteArrayOf(0x00)),
+            NciParam(0x32, byteArrayOf(0x20)),
+            NciParam(0x33, byteArrayOf(0x08, 0x01, 0x02, 0x03)),
+            NciParam(0x58, byteArrayOf(0x00)),
+        )
+        assertTrue(NciConfigBuilder.verifyRestoredOriginalConfig(snap, snap))
+
+        // Controller rotated random 08:xx:xx:xx UID after NFCC_CONFIG_CONTROL=0x01
+        val rotatedRandom = snap.map {
+            if (it.id == 0x33) NciParam(0x33, byteArrayOf(0x08, 0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte())) else it
+        }
+        assertTrue(NciConfigBuilder.verifyRestoredOriginalConfig(snap, rotatedRandom))
+
+        // Controller still stuck on custom static UID
+        val stillStatic = snap.map {
+            if (it.id == 0x33) NciParam(0x33, byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte())) else it
+        }
+        assertFalse(NciConfigBuilder.verifyRestoredOriginalConfig(snap, stillStatic))
+
+        // NFCC_CONFIG_CONTROL still 0x00
+        val wrongControl = snap.map {
+            if (it.id == 0x85) NciParam(0x85, byteArrayOf(0x00)) else it
+        }
+        assertFalse(NciConfigBuilder.verifyRestoredOriginalConfig(snap, wrongControl))
+    }
 }

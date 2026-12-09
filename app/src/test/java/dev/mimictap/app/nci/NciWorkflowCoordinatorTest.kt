@@ -249,6 +249,99 @@ class NciWorkflowCoordinatorTest {
         assertArrayEquals(byteArrayOf(0x01), session.store[NciConstants.PARAM_NFCC_CONFIG_CONTROL])
     }
 
+    @Test
+    fun restoreRawOriginal_skipsWriteWhenHardwareAlreadyMatchesSnapshot() = runBlocking {
+        val session = FakeNciSession()
+        var pauseCalled = false
+        val delays = mutableListOf<Long>()
+
+        val outcome = NciWorkflowCoordinator.restoreRawOriginal(
+            session = session,
+            originalSnapshot = defaultSnapshotParams(),
+            withPausedPolling = { block -> pauseCalled = true; block(); true },
+            getTypeFOriginals = { emptyList() },
+            isTypeFMuted = { false },
+            onClearTypeFOriginals = {},
+            delayFn = { delays.add(it) },
+        )
+
+        assertTrue(outcome is RawRestoreOutcome.Success)
+        outcome as RawRestoreOutcome.Success
+        assertTrue(outcome.skippedWrite)
+        assertFalse(pauseCalled)
+        assertTrue(session.setCalls.isEmpty())
+        assertTrue(delays.isEmpty())
+    }
+
+    @Test
+    fun restoreRawOriginal_writesAndVerifiesRotatedRandomUid() = runBlocking {
+        val activeMap = defaultSnapshotMap().toMutableMap().apply {
+            put(NciConstants.PARAM_NFCC_CONFIG_CONTROL, byteArrayOf(0x00))
+            put(NciConstants.PARAM_LA_NFCID1, byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte()))
+            put(NciConstants.PARAM_LI_A_RATS_TB1, byteArrayOf(0x40))
+        }
+        val rotatedUid = byteArrayOf(0x08, 0x99.toByte(), 0x88.toByte(), 0x77.toByte())
+        val session = FakeNciSession(
+            initialParams = activeMap,
+            onGetHook = { callIdx, _, store ->
+                // On post-restore verification readback, simulate ST54L generating a fresh random 08:xx:xx:xx UID
+                if (callIdx >= 1) {
+                    store[NciConstants.PARAM_LA_NFCID1] = rotatedUid.copyOf()
+                }
+            }
+        )
+        val delays = mutableListOf<Long>()
+
+        val outcome = NciWorkflowCoordinator.restoreRawOriginal(
+            session = session,
+            originalSnapshot = defaultSnapshotParams(),
+            withPausedPolling = { block -> block(); true },
+            getTypeFOriginals = { emptyList() },
+            isTypeFMuted = { false },
+            onClearTypeFOriginals = {},
+            delayFn = { delays.add(it) },
+        )
+
+        assertTrue(outcome is RawRestoreOutcome.Success)
+        outcome as RawRestoreOutcome.Success
+        assertFalse(outcome.skippedWrite)
+        assertArrayEquals(rotatedUid, outcome.verifiedUid)
+        assertEquals(listOf(NciWorkflowCoordinator.POST_RESTORE_SETTLE_MS), delays)
+        assertEquals(1, session.setCalls.size)
+    }
+
+    @Test
+    fun restoreRawOriginal_failsWithVerifyMismatchWhenControllerKeepsStaticUid() = runBlocking {
+        val staticUid = byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte())
+        val activeMap = defaultSnapshotMap().toMutableMap().apply {
+            put(NciConstants.PARAM_NFCC_CONFIG_CONTROL, byteArrayOf(0x00))
+            put(NciConstants.PARAM_LA_NFCID1, staticUid)
+            put(NciConstants.PARAM_LI_A_RATS_TB1, byteArrayOf(0x40))
+        }
+        val session = FakeNciSession(
+            initialParams = activeMap,
+            onGetHook = { _, _, store ->
+                // Simulate controller ignoring restore and keeping the static UID
+                store[NciConstants.PARAM_LA_NFCID1] = staticUid.copyOf()
+            }
+        )
+
+        val outcome = NciWorkflowCoordinator.restoreRawOriginal(
+            session = session,
+            originalSnapshot = defaultSnapshotParams(),
+            withPausedPolling = { block -> block(); true },
+            getTypeFOriginals = { emptyList() },
+            isTypeFMuted = { false },
+            onClearTypeFOriginals = {},
+            delayFn = {},
+        )
+
+        assertTrue(outcome is RawRestoreOutcome.Failure)
+        outcome as RawRestoreOutcome.Failure
+        assertTrue(outcome.error is RawRestoreError.VerifyMismatch)
+        assertEquals("DE:AD:BE:EF", (outcome.error as RawRestoreError.VerifyMismatch).actualUidHex)
+    }
+
     companion object {
         private fun defaultSnapshotMap(): Map<Int, ByteArray> = mapOf(
             NciConstants.PARAM_NFCC_CONFIG_CONTROL to byteArrayOf(0x01),

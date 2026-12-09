@@ -157,6 +157,9 @@
     <string name="shortcut_switched_to">Switched to %1$s</string>
     <string name="shortcut_invalid_uid">Invalid UID</string>
     <string name="shortcut_toggle_label">Toggle %1$s</string>
+    <string name="shortcut_unlock_required">Unlock your device first to switch NFC cards</string>
+    <string name="shortcut_unauthorized">Shortcut token invalid; please re-add shortcut</string>
+    <string name="startup_recovered">Recovered pending NFC restore: %1$s</string>
 
     <!-- NCI Engine status messages -->
     <string name="nci_hw_unavailable">NFC hardware is unavailable.</string>
@@ -177,6 +180,7 @@
     <string name="nci_reset_failed">Reset failed: %1$s</string>
     <string name="nci_restore_failed">Restore failed: %1$s</string>
     <string name="nci_rejected_restore">NFCC rejected restore (%1$s)</string>
+    <string name="nci_restore_verify_mismatch">Original NFC configuration was not restored cleanly (current UID: %1$s)</string>
     <string name="nci_restored_default">Restored System Default</string>
     <string name="nci_restored_default_uid">Restored System Default (%1$s)</string>
     <string name="nci_snapshot_failed">Failed to snapshot original NFCC config (%1$s)</string>

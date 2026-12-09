@@ -105,6 +105,7 @@ import dev.mimictap.app.nci.ShizukuHelper
 import dev.mimictap.app.nci.ShizukuStatus
 import dev.mimictap.app.nci.UidValidationResult
 import dev.mimictap.app.nci.UidValidator
+import dev.mimictap.app.quick.CardTileService
 import dev.mimictap.app.quick.ShortcutHelper
 import dev.mimictap.app.ui.components.CardFaceView
 import dev.mimictap.app.ui.components.ExpressiveFloatingBar
@@ -188,6 +189,17 @@ fun MimicTapApp(
         val state = engine.readLiveHardwareState(cards)
         liveHardwareState = state
         activeCardId = engine.snapshotStore.getActiveCardId()
+        val recovered = engine.recoverPendingRestoreIfNeeded()
+        if (recovered != null) {
+            liveHardwareState = engine.readLiveHardwareState(cards)
+            activeCardId = engine.snapshotStore.getActiveCardId()
+            if (recovered is NciOperationResult.Success) {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.startup_recovered, recovered.message)
+                )
+            }
+        }
+        CardTileService.requestRefresh(context)
     }
 
     LaunchedEffect(activeCardId, autoRestoreSec) {

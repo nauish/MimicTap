@@ -149,6 +149,17 @@ class NciSnapshotStore(context: Context) {
         prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
     }
 
+    /**
+     * Returns a stable, app-private random token embedded into launcher shortcuts so
+     * exported CardActionActivity rejects unauthorized third-party intents.
+     */
+    fun getOrCreateLaunchToken(): String {
+        prefs.getString(KEY_LAUNCH_TOKEN, null)?.let { return it }
+        val token = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString(KEY_LAUNCH_TOKEN, token).commit()
+        return token
+    }
+
     private fun hexToBytes(hex: String): ByteArray {
         val clean = hex.trim()
         return ByteArray(clean.length / 2) { i ->
@@ -170,5 +181,6 @@ class NciSnapshotStore(context: Context) {
         private const val KEY_TYPE_F_MUTED = "type_f_muted"
         private const val KEY_PENDING_RESTORE = "pending_restore"
         private const val KEY_LAST_ACTIVE_BACKEND = "last_active_backend"
+        private const val KEY_LAUNCH_TOKEN = "quick_launch_token"
     }
 }

@@ -79,4 +79,17 @@ class NciTlvTest {
         assertEquals(NciConstants.STATUS_INVALID_PARAM, errRsp.status)
         assertEquals(listOf(0x53, 0x58), errRsp.invalidParamIds)
     }
+
+    @Test
+    fun decodeResponses_handlesSingleByteVendorErrorStatus() {
+        val setErr = NciTlv.decodeCoreSetConfigResponse(byteArrayOf(NciConstants.STATUS_FAILED.toByte()))
+        assertFalse(setErr.isOk)
+        assertEquals(NciConstants.STATUS_FAILED, setErr.status)
+        assertTrue(setErr.invalidParamIds.isEmpty())
+
+        val getErr = NciTlv.decodeCoreGetConfigResponse(byteArrayOf(NciConstants.STATUS_REJECTED.toByte()))
+        assertFalse(getErr.isOk)
+        assertEquals(NciConstants.STATUS_REJECTED, getErr.status)
+        assertTrue(getErr.params.isEmpty())
+    }
 }

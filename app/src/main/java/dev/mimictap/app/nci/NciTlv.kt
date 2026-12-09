@@ -94,10 +94,20 @@ object NciTlv {
      * [Status (1 byte), Number of Parameters (1 byte), (ID, Len, Value[Len])...]
      */
     fun decodeCoreGetConfigResponse(payload: ByteArray): CoreGetConfigResponse {
+        require(payload.isNotEmpty()) {
+            "CORE_GET_CONFIG_RSP payload is empty"
+        }
+        val status = payload[0].toInt() and 0xFF
+        if (payload.size == 1 && status != NciConstants.STATUS_OK) {
+            return CoreGetConfigResponse(
+                status = status,
+                params = emptyList(),
+                rawPayload = payload.copyOf(),
+            )
+        }
         require(payload.size >= 2) {
             "CORE_GET_CONFIG_RSP payload too short: ${payload.size} bytes"
         }
-        val status = payload[0].toInt() and 0xFF
         val count = payload[1].toInt() and 0xFF
         val params = ArrayList<NciParam>(count)
 
@@ -149,10 +159,20 @@ object NciTlv {
      * [Status (1 byte), Number of Invalid Parameters (1 byte), InvalidParamID_0, ...]
      */
     fun decodeCoreSetConfigResponse(payload: ByteArray): CoreSetConfigResponse {
+        require(payload.isNotEmpty()) {
+            "CORE_SET_CONFIG_RSP payload is empty"
+        }
+        val status = payload[0].toInt() and 0xFF
+        if (payload.size == 1 && status != NciConstants.STATUS_OK) {
+            return CoreSetConfigResponse(
+                status = status,
+                invalidParamIds = emptyList(),
+                rawPayload = payload.copyOf(),
+            )
+        }
         require(payload.size >= 2) {
             "CORE_SET_CONFIG_RSP payload too short: ${payload.size} bytes"
         }
-        val status = payload[0].toInt() and 0xFF
         val count = payload[1].toInt() and 0xFF
         require(2 + count <= payload.size) {
             "Truncated CORE_SET_CONFIG_RSP invalid param list (expected $count, remaining=${payload.size - 2})"

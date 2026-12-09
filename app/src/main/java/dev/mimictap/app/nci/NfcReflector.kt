@@ -72,7 +72,7 @@ object NfcReflector {
     private var cachedCapabilities: NfcApiCapabilities? = null
 
     fun inspectCapabilities(adapter: NfcAdapter?): NfcApiCapabilities {
-        cachedCapabilities?.let { if (adapter != null) return it }
+        cachedCapabilities?.let { if (adapter != null && adapter.isEnabled) return it }
 
         val adapterClass = adapter?.javaClass ?: NfcAdapter::class.java
         val callbackClass = getCallbackClassOrNull()
@@ -111,7 +111,10 @@ object NfcReflector {
             hasVendorNciCallback = hasRegisterCallback,
             hasOemEmulateTypeATag = hasOemEmulate,
         )
-        if (adapter != null) {
+        // Only cache positive/stable capabilities when NFC is enabled and OEM extension (if present) resolved cleanly,
+        // so transient failures during NFC service restart are never latched for the process lifetime.
+        val oemResolvedCleanly = !caps.hasNfcOemExtension || oemExt != null
+        if (adapter != null && adapter.isEnabled && oemResolvedCleanly && (caps.supportsRawNci || caps.hasOemEmulateTypeATag)) {
             cachedCapabilities = caps
         }
         return caps

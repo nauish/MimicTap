@@ -1,5 +1,7 @@
 package dev.mimictap.app.quick
 
+import android.content.ComponentName
+import android.content.Context
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
@@ -9,19 +11,15 @@ import dev.mimictap.app.nci.NciEngine
 import dev.mimictap.app.nci.NciOperationResult
 import dev.mimictap.app.nci.UidValidationResult
 import dev.mimictap.app.nci.UidValidator
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Quick Settings Tile to toggle the last-used / first saved card on,
  * or restore System Default (Random UID) with a single tap.
  */
 class CardTileService : TileService() {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onStartListening() {
         super.onStartListening()
@@ -30,44 +28,51 @@ class CardTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val engine = NciEngine.getInstance(applicationContext)
-        val repo = CardRepository(applicationContext)
+        if (isLocked) {
+            unlockAndRun { executeToggle() }
+        } else {
+            executeToggle()
+        }
+    }
+
+    private fun executeToggle() {
+        val appContext = applicationContext
+        val engine = NciEngine.getInstance(appContext)
+        val repo = CardRepository(appContext)
         val activeId = engine.snapshotStore.getActiveCardId()
 
-        scope.launch {
-            if (activeId != null) {
-                val res = engine.restoreOriginalConfig()
-                showToast(
-                    when (res) {
-                        is NciOperationResult.Success -> res.message
-                        is NciOperationResult.Failure -> res.reason
-                    }
-                )
+        // Run on process-level scope so closing the QS shade mid-transaction never cancels
+        // an in-flight pausePolling -> CORE_SET_CONFIG -> resumePolling -> verify sequence.
+        NciEngine.backgroundScope.launch {
+            val toastText = if (activeId != null) {
+                when (val res = engine.restoreOriginalConfig()) {
+                    is NciOperationResult.Success -> res.message
+                    is NciOperationResult.Failure -> res.reason
+                }
             } else {
                 val target = engine.snapshotStore.getLastUsedCardId()?.let { repo.getCardById(it) }
                     ?: repo.loadCards().firstOrNull()
                 if (target == null) {
-                    showToast(getString(R.string.tile_no_saved_cards))
+                    appContext.getString(R.string.tile_no_saved_cards)
                 } else {
                     val parsed = UidValidator.parse(target.uidHex)
                     if (parsed is UidValidationResult.Valid) {
-                        val res = engine.applyUid(parsed.bytes, target.muteTypeF, target.id)
-                        showToast(
-                            when (res) {
-                                is NciOperationResult.Success -> getString(R.string.tile_active_toast, target.name)
-                                is NciOperationResult.Failure -> res.reason
-                            }
-                        )
+                        when (val res = engine.applyUid(parsed.bytes, target.muteTypeF, target.id)) {
+                            is NciOperationResult.Success -> appContext.getString(R.string.tile_active_toast, target.name)
+                            is NciOperationResult.Failure -> res.reason
+                        }
+                    } else {
+                        appContext.getString(R.string.shortcut_invalid_uid)
                     }
                 }
             }
-            refreshTileState()
-        }
-    }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
+            withContext(Dispatchers.Main) {
+                Toast.makeText(appContext, toastText, Toast.LENGTH_SHORT).show()
+                runCatching { refreshTileState() }
+                requestRefresh(appContext)
+            }
+        }
     }
 
     private fun refreshTileState() {
@@ -100,7 +105,14 @@ class CardTileService : TileService() {
         tile.updateTile()
     }
 
-    private fun showToast(message: String) {
-        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+    companion object {
+        fun requestRefresh(context: Context) {
+            runCatching {
+                requestListeningState(
+                    context.applicationContext,
+                    ComponentName(context.applicationContext, CardTileService::class.java),
+                )
+            }
+        }
     }
 }
