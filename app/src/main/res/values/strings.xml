@@ -141,7 +141,7 @@
     <string name="settings_auto_restore_desc">Automatically restores random UID after activating a card so Google Pay and FeliCa stay intact.</string>
     <string name="settings_off">Off</string>
     <string name="settings_backend">NFC Emulation Backend</string>
-    <string name="settings_backend_desc">Auto prefers standard NCI and falls back to the Android NFC OEM API when needed.</string>
+    <string name="settings_backend_desc">Auto prefers the Android NFC OEM API when supported and falls back to standard NCI.</string>
     <string name="settings_backend_auto">Auto</string>
     <string name="settings_backend_raw">Raw NCI</string>
     <string name="settings_backend_oem">OEM API</string>

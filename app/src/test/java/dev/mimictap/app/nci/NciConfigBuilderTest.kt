@@ -121,4 +121,28 @@ class NciConfigBuilderTest {
         assertEquals(0x06.toByte(), OemTypeAProfile.CTS_TYPE_4A.laBitFrameSdd)
         assertEquals(0x0C.toByte(), OemTypeAProfile.CTS_TYPE_4A.laPlatformConfig)
     }
+
+    @Test
+    fun autoBackendPriority_prefersOemApiWithRawNciFallback() {
+        val bothCaps = NfcApiCapabilities(
+            hasNfcOemExtension = true,
+            hasPauseResumePolling = true,
+            hasSendVendorNciMessage = true,
+            hasVendorNciCallback = true,
+            hasOemEmulateTypeATag = true,
+        )
+        val rawOnlyCaps = bothCaps.copy(hasOemEmulateTypeATag = false)
+
+        // Auto (0): prefers OEM API when present, falls back to Raw NCI if it fails
+        assertTrue(NciConfigBuilder.shouldTryOemFirst(0, bothCaps))
+        assertTrue(NciConfigBuilder.shouldFallbackToRawNci(0, bothCaps))
+        // Auto (0) on Xiaomi/non-OEM devices: skips OEM API and goes directly to Raw NCI
+        assertFalse(NciConfigBuilder.shouldTryOemFirst(0, rawOnlyCaps))
+        // Forced Raw NCI (1): never tries OEM API
+        assertFalse(NciConfigBuilder.shouldTryOemFirst(1, bothCaps))
+        assertFalse(NciConfigBuilder.shouldFallbackToRawNci(1, bothCaps))
+        // Forced OEM API (2): tries OEM API and does not silently fall back
+        assertTrue(NciConfigBuilder.shouldTryOemFirst(2, bothCaps))
+        assertFalse(NciConfigBuilder.shouldFallbackToRawNci(2, bothCaps))
+    }
 }

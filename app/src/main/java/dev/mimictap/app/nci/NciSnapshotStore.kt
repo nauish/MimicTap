@@ -129,11 +129,18 @@ class NciSnapshotStore(context: Context) {
         prefs.edit().putBoolean(KEY_COMPACT_MODE, compact).apply()
     }
 
-    // 0 = Auto (Raw NCI preferred, OEM API fallback), 1 = Raw NCI, 2 = Android NFC OEM API
+    // 0 = Auto (Android NFC OEM API preferred, Raw NCI fallback), 1 = Raw NCI, 2 = Android NFC OEM API
     fun getBackendMode(): Int = prefs.getInt(KEY_BACKEND_MODE, 0)
 
     fun setBackendMode(mode: Int) {
         prefs.edit().putInt(KEY_BACKEND_MODE, mode).apply()
+    }
+
+    // Tracks which backend actually applied the current active UID (0 = none, 1 = Raw NCI, 2 = OEM API)
+    fun getLastActiveBackend(): Int = prefs.getInt(KEY_LAST_ACTIVE_BACKEND, 0)
+
+    fun setLastActiveBackend(backend: Int) {
+        prefs.edit().putInt(KEY_LAST_ACTIVE_BACKEND, backend).commit()
     }
 
     fun isAppLockEnabled(): Boolean = prefs.getBoolean(KEY_APP_LOCK, false)
@@ -162,5 +169,6 @@ class NciSnapshotStore(context: Context) {
         private const val KEY_TYPE_F_ORIGINALS = "type_f_originals_v1"
         private const val KEY_TYPE_F_MUTED = "type_f_muted"
         private const val KEY_PENDING_RESTORE = "pending_restore"
+        private const val KEY_LAST_ACTIVE_BACKEND = "last_active_backend"
     }
 }

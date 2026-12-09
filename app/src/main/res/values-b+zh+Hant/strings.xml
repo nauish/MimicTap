@@ -141,7 +141,7 @@
     <string name="settings_auto_restore_desc">啟用卡片後於指定秒數自動還原隨機 UID，避免影響 Google Pay 與 FeliCa。</string>
     <string name="settings_off">關閉</string>
     <string name="settings_backend">NFC 模擬後端</string>
-    <string name="settings_backend_desc">「自動」會優先使用標準 NCI，必要時回退至 Android NFC OEM API。</string>
+    <string name="settings_backend_desc">「自動」會優先使用 Android NFC OEM API，不支援或失敗時自動回退至標準 NCI。</string>
     <string name="settings_backend_auto">自動</string>
     <string name="settings_backend_raw">原始 NCI</string>
     <string name="settings_backend_oem">OEM API</string>

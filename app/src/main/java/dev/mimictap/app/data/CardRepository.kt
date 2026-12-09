@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import dev.mimictap.app.model.NfcCard
+import dev.mimictap.app.quick.ShortcutHelper
 import java.io.File
 import java.io.FileOutputStream
 
@@ -26,6 +27,7 @@ class CardRepository(private val context: Context) {
     fun saveCards(cards: List<NfcCard>) {
         val normalized = cards.mapIndexed { index, card -> card.copy(sortOrder = index) }
         cardsFile.writeText(CardBackupCodec.encodeJson(normalized))
+        ShortcutHelper.syncDynamicShortcuts(context, normalized)
     }
 
     fun upsertCard(card: NfcCard): List<NfcCard> {

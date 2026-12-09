@@ -184,6 +184,7 @@ fun MimicTapApp(
     }
 
     LaunchedEffect(refreshTick, cards) {
+        ShortcutHelper.syncDynamicShortcuts(context, cards)
         val state = engine.readLiveHardwareState(cards)
         liveHardwareState = state
         activeCardId = engine.snapshotStore.getActiveCardId()

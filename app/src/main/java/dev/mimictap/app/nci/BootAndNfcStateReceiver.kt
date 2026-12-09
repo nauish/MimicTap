@@ -16,6 +16,7 @@ class BootAndNfcStateReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED -> {
                 store.setActiveCardId(null)
                 store.setPendingRestore(false)
+                store.setLastActiveBackend(0)
                 store.clearTypeFOriginals()
             }
             NfcAdapter.ACTION_ADAPTER_STATE_CHANGED -> {
@@ -23,6 +24,7 @@ class BootAndNfcStateReceiver : BroadcastReceiver() {
                 if (state == NfcAdapter.STATE_OFF || state == NfcAdapter.STATE_TURNING_OFF) {
                     store.setActiveCardId(null)
                     store.setPendingRestore(false)
+                    store.setLastActiveBackend(0)
                     store.clearTypeFOriginals()
                 }
             }
