@@ -1,0 +1,114 @@
+package dev.mimictap.app.nci
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class NciConfigSnapshot(
+    val params: List<NciParam>,
+    val capturedAtMillis: Long,
+)
+
+/**
+ * Persists the original NFCC parameter snapshot and active emulation state locally.
+ */
+class NciSnapshotStore(context: Context) {
+
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun getOriginalSnapshot(): NciConfigSnapshot? {
+        val raw = prefs.getString(KEY_ORIGINAL_SNAPSHOT, null) ?: return null
+        return runCatching {
+            val root = JSONObject(raw)
+            val capturedAt = root.optLong("capturedAt", 0L)
+            val arr = root.getJSONArray("params")
+            val params = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val id = obj.getInt("id")
+                    val hex = obj.getString("hex")
+                    add(NciParam(id = id, value = hexToBytes(hex)))
+                }
+            }
+            if (params.isEmpty()) null else NciConfigSnapshot(params, capturedAt)
+        }.getOrNull()
+    }
+
+    fun saveOriginalSnapshot(snapshot: NciConfigSnapshot) {
+        val arr = JSONArray()
+        for (param in snapshot.params) {
+            arr.put(
+                JSONObject()
+                    .put("id", param.id)
+                    .put("hex", param.value.joinToString("") { "%02X".format(it.toInt() and 0xFF) })
+            )
+        }
+        val root = JSONObject()
+            .put("capturedAt", snapshot.capturedAtMillis)
+            .put("params", arr)
+        prefs.edit().putString(KEY_ORIGINAL_SNAPSHOT, root.toString()).apply()
+    }
+
+    fun clearOriginalSnapshot() {
+        prefs.edit().remove(KEY_ORIGINAL_SNAPSHOT).apply()
+    }
+
+    fun getActiveCardId(): String? = prefs.getString(KEY_ACTIVE_CARD_ID, null)
+
+    fun setActiveCardId(cardId: String?) {
+        prefs.edit().apply {
+            if (cardId == null) remove(KEY_ACTIVE_CARD_ID) else putString(KEY_ACTIVE_CARD_ID, cardId)
+        }.apply()
+    }
+
+    fun getLastUsedCardId(): String? = prefs.getString(KEY_LAST_USED_CARD_ID, null)
+
+    fun setLastUsedCardId(cardId: String?) {
+        prefs.edit().apply {
+            if (cardId == null) remove(KEY_LAST_USED_CARD_ID) else putString(KEY_LAST_USED_CARD_ID, cardId)
+        }.apply()
+    }
+
+    fun getAutoRestoreSeconds(): Int = prefs.getInt(KEY_AUTO_RESTORE_SEC, 0)
+
+    fun setAutoRestoreSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_AUTO_RESTORE_SEC, seconds.coerceAtLeast(0)).apply()
+    }
+
+    fun getDarkModePreference(): Int = prefs.getInt(KEY_DARK_MODE, 0) // 0=system, 1=on, 2=off
+
+    fun setDarkModePreference(mode: Int) {
+        prefs.edit().putInt(KEY_DARK_MODE, mode).apply()
+    }
+
+    fun isCompactMode(): Boolean = prefs.getBoolean(KEY_COMPACT_MODE, false)
+
+    fun setCompactMode(compact: Boolean) {
+        prefs.edit().putBoolean(KEY_COMPACT_MODE, compact).apply()
+    }
+
+    // 0 = Auto (Raw NCI preferred, Pixel OEM fallback), 1 = Raw NCI, 2 = Pixel OEM API
+    fun getBackendMode(): Int = prefs.getInt(KEY_BACKEND_MODE, 0)
+
+    fun setBackendMode(mode: Int) {
+        prefs.edit().putInt(KEY_BACKEND_MODE, mode).apply()
+    }
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val clean = hex.trim()
+        return ByteArray(clean.length / 2) { i ->
+            clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "mimictap_nci_state"
+        private const val KEY_ORIGINAL_SNAPSHOT = "original_snapshot_v1"
+        private const val KEY_ACTIVE_CARD_ID = "active_card_id"
+        private const val KEY_LAST_USED_CARD_ID = "last_used_card_id"
+        private const val KEY_AUTO_RESTORE_SEC = "auto_restore_sec"
+        private const val KEY_DARK_MODE = "dark_mode"
+        private const val KEY_COMPACT_MODE = "compact_mode"
+        private const val KEY_BACKEND_MODE = "backend_mode"
+    }
+}

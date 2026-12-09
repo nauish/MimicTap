@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MimicTap</string>
+
+    <!-- Bottom Floating Navigation -->
+    <string name="nav_cards">卡片</string>
+    <string name="nav_diagnostics">診斷</string>
+    <string name="nav_settings">設定</string>
+    <string name="section_appearance">外觀與行為</string>
+    <string name="section_nfc_engine">NFC 引擎</string>
+    <string name="section_data">資料管理</string>
+    <string name="section_device">裝置與 API</string>
+    <string name="section_probe">唯讀探測</string>
+
+    <!-- Top bar & Menu -->
+    <string name="search">搜尋</string>
+    <string name="search_hint">搜尋卡片名稱或 UID…</string>
+    <string name="toggle_view">切換精簡/展開檢視</string>
+    <string name="view_compact">精簡檢視</string>
+    <string name="view_expanded">展開檢視</string>
+    <string name="menu">選單</string>
+    <string name="menu_reorder">重新排序卡片</string>
+    <string name="menu_backup_restore">備份與還原</string>
+    <string name="menu_diagnostics">NCI 診斷</string>
+    <string name="menu_settings">設定</string>
+    <string name="add_card">新增卡片</string>
+
+    <!-- Permission banner -->
+    <string name="perm_required_title">需要 WRITE_SECURE_SETTINGS 權限</string>
+    <string name="perm_grant_shizuku">透過 Shizuku 授權</string>
+    <string name="perm_copy_adb">複製 ADB 指令</string>
+    <string name="perm_recheck">重新檢查</string>
+    <string name="perm_shizuku_approve">請先允許 Shizuku 權限，然後再點一次</string>
+    <string name="perm_shizuku_missing">未安裝 Shizuku，請改用複製 ADB 指令</string>
+    <string name="copied_to_clipboard">已複製 %1$s</string>
+
+    <!-- External UID & System Default -->
+    <string name="external_uid_title">偵測到外部固定 UID：%1$s</string>
+    <string name="external_uid_desc">由其他應用程式設定。可將其存為卡片，或重設回系統預設值。</string>
+    <string name="save_as_card">存為卡片</string>
+    <string name="reset_default">重設預設</string>
+    <string name="imported_card_name">匯入的卡片</string>
+    <string name="system_default_name">系統預設（隨機 UID）</string>
+    <string name="badge_active">使用中</string>
+    <string name="badge_tap_restore">點擊還原</string>
+    <string name="auto_restore_in">08:**:**:**（%1$d 秒後還原）</string>
+    <string name="auto_restored">已自動還原：%1$s</string>
+
+    <!-- Empty state & Card actions -->
+    <string name="empty_cards_title">尚無已儲存的卡片</string>
+    <string name="empty_cards_desc">點擊右下角 + 掃描實體 NFC-A 卡片，或手動輸入 UID。</string>
+    <string name="empty_search_title">找不到符合的卡片</string>
+    <string name="empty_search_desc">請嘗試其他關鍵字。</string>
+    <string name="card_options">卡片選項</string>
+    <string name="action_edit">編輯</string>
+    <string name="action_pin_shortcut">新增桌面捷徑</string>
+    <string name="action_delete">刪除</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">儲存</string>
+    <string name="action_close">關閉</string>
+    <string name="action_done">完成</string>
+    <string name="action_copy">複製</string>
+    <string name="badge_mute_f">靜音 Type-F</string>
+    <string name="shortcut_requested">已請求新增「%1$s」桌面捷徑</string>
+    <string name="shortcut_unavailable">目前無法釘選桌面捷徑（桌面已鎖定或不支援）</string>
+    <string name="delete_card_title">刪除卡片？</string>
+    <string name="delete_card_message">確定要移除「%1$s」（%2$s）嗎？</string>
+
+    <!-- Card Editor -->
+    <string name="editor_new_card">新增卡片</string>
+    <string name="editor_edit_card">編輯卡片</string>
+    <string name="editor_default_preview_name">我的門禁卡</string>
+    <string name="editor_card_name">卡片名稱</string>
+    <string name="editor_uid_label">UID（16 進位，4 / 7 / 10 bytes）</string>
+    <string name="editor_uid_ready">有效的 %1$d-byte ISO 14443-A UID</string>
+    <string name="editor_tap_card">刷卡讀取</string>
+    <string name="editor_tap_now">請靠卡…</string>
+    <string name="editor_tap_prompt">請將實體 NFC-A 卡片貼近手機背面…</string>
+    <string name="editor_enable_nfc">請先開啟 NFC 再讀取實體卡片。</string>
+    <string name="editor_captured_uid">已讀取 %1$d-byte UID：%2$s</string>
+    <string name="editor_unsupported_uid_len">不支援的 UID 長度（%1$d bytes）</string>
+    <string name="editor_paste">貼上</string>
+    <string name="editor_clipboard_invalid">剪貼簿內容不是有效的 4 / 7 / 10-byte 16 進位 UID</string>
+    <string name="editor_random">隨機</string>
+    <string name="editor_clear">清除</string>
+    <string name="editor_mute_f_title">靜音 NFC-F（FeliCa）</string>
+    <string name="editor_mute_f_desc">平常無須開啟。僅在多協定讀卡機優先讀取 Type-F 導致無法感應時再開啟。</string>
+    <string name="editor_card_face_title">卡面設定</string>
+    <string name="editor_custom_photo">自訂照片</string>
+    <string name="editor_change_photo">更換照片</string>
+    <string name="editor_use_gradient">改用漸層</string>
+    <string name="editor_badge_label">標籤文字（選填，最多 12 字）</string>
+    <string name="editor_image_failed">載入圖片失敗：%1$s</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">NCI 唯讀診斷</string>
+    <string name="diag_copy_adb">複製 ADB 指令</string>
+    <string name="diag_run_probe">執行 CORE_GET_CONFIG</string>
+    <string name="diag_probing">探測中…</string>
+
+    <!-- Reorder -->
+    <string name="reorder_empty">目前沒有可排序的卡片。</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
+
+    <!-- Backup & Restore -->
+    <string name="backup_export">匯出</string>
+    <string name="backup_export_csv">匯出 CSV</string>
+    <string name="backup_export_json">匯出 JSON</string>
+    <string name="backup_import">匯入（CSV 或 JSON）</string>
+    <string name="backup_merge">合併</string>
+    <string name="backup_replace">覆蓋</string>
+    <string name="backup_replace_confirm">我了解這將會清除所有現有卡片資料</string>
+    <string name="backup_select_file">選擇備份檔案</string>
+    <string name="backup_exported_csv">已匯出 %1$d 張卡片至 CSV</string>
+    <string name="backup_exported_json">已匯出 %1$d 張卡片至 JSON</string>
+    <string name="backup_export_failed">匯出失敗：%1$s</string>
+    <string name="backup_restored">還原完成（共 %1$d 張卡片）</string>
+    <string name="backup_restore_failed">還原失敗：%1$s</string>
+    <string name="import_shared_title">匯入分享的備份？</string>
+    <string name="import_shared_message">要將收到的 CSV/JSON 檔案中的卡片合併進 MimicTap 嗎？</string>
+    <string name="import_merged">已合併備份（共 %1$d 張卡片）</string>
+    <string name="import_failed">匯入失敗：%1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_dark_mode">深色模式</string>
+    <string name="settings_dark_system">跟隨系統</string>
+    <string name="settings_dark_on">永遠開啟</string>
+    <string name="settings_dark_off">永遠關閉</string>
+    <string name="settings_auto_restore">自動還原預設 UID</string>
+    <string name="settings_auto_restore_desc">啟用卡片後於指定秒數自動還原隨機 UID，避免影響 Google Pay 與 FeliCa。</string>
+    <string name="settings_off">關閉</string>
+    <string name="settings_backend">NFC 模擬後端</string>
+    <string name="settings_backend_desc">「自動」會優先使用標準 NCI，必要時回退至 Pixel OEM API。</string>
+    <string name="settings_backend_auto">自動</string>
+    <string name="settings_backend_raw">原始 NCI</string>
+    <string name="settings_backend_pixel">Pixel OEM</string>
+
+    <!-- Quick Tile & Shortcuts -->
+    <string name="tile_nfc_off">NFC 已關閉</string>
+    <string name="tile_active_sub">模擬中 • 點擊還原</string>
+    <string name="tile_default_sub">預設 UID</string>
+    <string name="tile_no_cards">無卡片</string>
+    <string name="tile_no_saved_cards">MimicTap 尚無已儲存的卡片</string>
+    <string name="tile_active_toast">已啟用：%1$s</string>
+    <string name="shortcut_card_not_found">找不到該卡片</string>
+    <string name="shortcut_switched_to">已切換至 %1$s</string>
+    <string name="shortcut_invalid_uid">無效的 UID</string>
+    <string name="shortcut_toggle_label">切換 %1$s</string>
+
+    <!-- NCI Engine status messages -->
+    <string name="nci_hw_unavailable">此裝置不支援 NFC。</string>
+    <string name="nci_nfc_off">NFC 目前已關閉，請先開啟 NFC。</string>
+    <string name="nci_nfc_off_restore">NFC 目前已關閉，請先開啟 NFC 以還原設定。</string>
+    <string name="nci_perm_missing">尚未授予 WRITE_SECURE_SETTINGS 權限。</string>
+    <string name="nci_pixel_active">已啟用 UID：%1$s</string>
+    <string name="nci_pixel_emulate_failed">Pixel OEM 模擬失敗：%1$s</string>
+    <string name="nci_pixel_restored">已還原為系統預設</string>
+    <string name="nci_pixel_restore_failed">Pixel OEM 還原失敗：%1$s</string>
+    <string name="nci_set_config_failed">寫入 NCI 設定失敗：%1$s</string>
+    <string name="nci_rejected_config">NFC 晶片拒絕設定（%1$s）%2$s</string>
+    <string name="nci_readback_mismatch">回讀驗證不符：預期 %1$s，實際 %2$s</string>
+    <string name="nci_active_verified">已啟用並驗證 UID：%1$s</string>
+    <string name="nci_uid_applied">已套用 UID：%1$s</string>
+    <string name="nci_reset_random_uid">已重設為隨機 UID（%1$s）</string>
+    <string name="nci_rejected_reset">NFC 晶片拒絕重設（%1$s）</string>
+    <string name="nci_reset_failed">重設失敗：%1$s</string>
+    <string name="nci_restore_failed">還原失敗：%1$s</string>
+    <string name="nci_rejected_restore">NFC 晶片拒絕還原（%1$s）</string>
+    <string name="nci_restored_default">已還原為系統預設</string>
+    <string name="nci_restored_default_uid">已還原為系統預設（%1$s）</string>
+    <string name="nci_snapshot_failed">無法建立原始 NFC 設定快照（%1$s）</string>
+    <string name="nci_snapshot_status_error">快照讀取回傳異常：%1$s</string>
+    <string name="nci_snapshot_incomplete">原始 NFC 設定快照不完整（僅取得：%1$s）</string>
+    <string name="nci_snapshot_external_uid">目前為外部固定 UID（%1$s），請先重設預設或開關一次 NFC 再切換。</string>
+</resources>

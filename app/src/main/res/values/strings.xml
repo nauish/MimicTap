@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MimicTap</string>
+
+    <!-- Bottom Floating Navigation -->
+    <string name="nav_cards">Cards</string>
+    <string name="nav_diagnostics">Diagnostics</string>
+    <string name="nav_settings">Settings</string>
+    <string name="section_appearance">Appearance &amp; Behavior</string>
+    <string name="section_nfc_engine">NFC Engine</string>
+    <string name="section_data">Data</string>
+    <string name="section_device">Device &amp; APIs</string>
+    <string name="section_probe">Read-Only Probe</string>
+
+    <!-- Top bar & Menu -->
+    <string name="search">Search</string>
+    <string name="search_hint">Search cards or UID…</string>
+    <string name="toggle_view">Toggle compact view</string>
+    <string name="view_compact">Compact view</string>
+    <string name="view_expanded">Expanded view</string>
+    <string name="menu">Menu</string>
+    <string name="menu_reorder">Re-order Cards</string>
+    <string name="menu_backup_restore">Backup &amp; Restore</string>
+    <string name="menu_diagnostics">NCI Diagnostics</string>
+    <string name="menu_settings">Settings</string>
+    <string name="add_card">Add card</string>
+
+    <!-- Permission banner -->
+    <string name="perm_required_title">WRITE_SECURE_SETTINGS required</string>
+    <string name="perm_grant_shizuku">Grant via Shizuku</string>
+    <string name="perm_copy_adb">Copy ADB</string>
+    <string name="perm_recheck">Re-check</string>
+    <string name="perm_shizuku_approve">Approve Shizuku permission, then tap again</string>
+    <string name="perm_shizuku_missing">Shizuku not installed; use Copy ADB instead</string>
+    <string name="copied_to_clipboard">Copied %1$s</string>
+
+    <!-- External UID & System Default -->
+    <string name="external_uid_title">External Static UID Active: %1$s</string>
+    <string name="external_uid_desc">Set outside MimicTap. Save it as a card or reset back to System Default.</string>
+    <string name="save_as_card">Save as Card</string>
+    <string name="reset_default">Reset Default</string>
+    <string name="imported_card_name">Imported Card</string>
+    <string name="system_default_name">System Default (Random UID)</string>
+    <string name="badge_active">Active</string>
+    <string name="badge_tap_restore">Tap to restore</string>
+    <string name="auto_restore_in">08:**:**:** (auto in %1$ds)</string>
+    <string name="auto_restored">Auto-restored: %1$s</string>
+
+    <!-- Empty state & Card actions -->
+    <string name="empty_cards_title">No saved cards yet</string>
+    <string name="empty_cards_desc">Tap + to scan an NFC-A card or enter a UID manually.</string>
+    <string name="empty_search_title">No matching cards</string>
+    <string name="empty_search_desc">Try another search keyword.</string>
+    <string name="card_options">Card options</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_pin_shortcut">Add Home Shortcut</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_close">Close</string>
+    <string name="action_done">Done</string>
+    <string name="action_copy">Copy</string>
+    <string name="badge_mute_f">Mute F</string>
+    <string name="shortcut_requested">Requested home screen shortcut for %1$s</string>
+    <string name="shortcut_unavailable">Home screen shortcut pinning not supported or locked</string>
+    <string name="delete_card_title">Delete card?</string>
+    <string name="delete_card_message">Remove \"%1$s\" (%2$s)?</string>
+
+    <!-- Card Editor -->
+    <string name="editor_new_card">New Card</string>
+    <string name="editor_edit_card">Edit Card</string>
+    <string name="editor_default_preview_name">My Access Card</string>
+    <string name="editor_card_name">Card name</string>
+    <string name="editor_uid_label">UID (Hex, 4 / 7 / 10 bytes)</string>
+    <string name="editor_uid_ready">%1$d-byte ISO 14443-A UID ready</string>
+    <string name="editor_tap_card">Tap card</string>
+    <string name="editor_tap_now">Tap now…</string>
+    <string name="editor_tap_prompt">Tap an NFC-A card to the back of your phone…</string>
+    <string name="editor_enable_nfc">Enable NFC first to tap a physical card.</string>
+    <string name="editor_captured_uid">Captured %1$d-byte UID: %2$s</string>
+    <string name="editor_unsupported_uid_len">Unsupported tag UID length (%1$d bytes)</string>
+    <string name="editor_paste">Paste</string>
+    <string name="editor_clipboard_invalid">Clipboard does not contain a valid 4/7/10-byte hex UID</string>
+    <string name="editor_random">Rnd</string>
+    <string name="editor_clear">Clr</string>
+    <string name="editor_mute_f_title">Mute NFC-F (FeliCa)</string>
+    <string name="editor_mute_f_desc">Leave off by default. Only enable if a multi-protocol reader prefers Type-F and ignores your Type-A UID.</string>
+    <string name="editor_card_face_title">Card Face</string>
+    <string name="editor_custom_photo">Custom Photo</string>
+    <string name="editor_change_photo">Change Photo</string>
+    <string name="editor_use_gradient">Use Gradient</string>
+    <string name="editor_badge_label">Badge label (optional, max 12 chars)</string>
+    <string name="editor_image_failed">Failed to load image: %1$s</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">NCI Read-Only Diagnostics</string>
+    <string name="diag_copy_adb">Copy ADB Command</string>
+    <string name="diag_run_probe">Run CORE_GET_CONFIG</string>
+    <string name="diag_probing">Probing…</string>
+
+    <!-- Reorder -->
+    <string name="reorder_empty">No saved cards to reorder.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+
+    <!-- Backup & Restore -->
+    <string name="backup_export">Export</string>
+    <string name="backup_export_csv">Export CSV</string>
+    <string name="backup_export_json">Export JSON</string>
+    <string name="backup_import">Import (CSV or JSON)</string>
+    <string name="backup_merge">Merge</string>
+    <string name="backup_replace">Replace</string>
+    <string name="backup_replace_confirm">I understand all existing cards will be wiped</string>
+    <string name="backup_select_file">Select Backup File</string>
+    <string name="backup_exported_csv">Exported %1$d cards to CSV</string>
+    <string name="backup_exported_json">Exported %1$d cards to JSON</string>
+    <string name="backup_export_failed">Export failed: %1$s</string>
+    <string name="backup_restored">Restored (%1$d total cards)</string>
+    <string name="backup_restore_failed">Restore failed: %1$s</string>
+    <string name="import_shared_title">Import shared backup?</string>
+    <string name="import_shared_message">Merge cards from the incoming CSV/JSON file into MimicTap?</string>
+    <string name="import_merged">Merged backup (%1$d total cards)</string>
+    <string name="import_failed">Import failed: %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_dark_mode">Dark Mode</string>
+    <string name="settings_dark_system">System</string>
+    <string name="settings_dark_on">Always On</string>
+    <string name="settings_dark_off">Always Off</string>
+    <string name="settings_auto_restore">Auto-Restore Default UID</string>
+    <string name="settings_auto_restore_desc">Automatically restores random UID after activating a card so Google Pay and FeliCa stay intact.</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_backend">NFC Emulation Backend</string>
+    <string name="settings_backend_desc">Auto prefers standard NCI and falls back to the Pixel OEM API when needed.</string>
+    <string name="settings_backend_auto">Auto</string>
+    <string name="settings_backend_raw">Raw NCI</string>
+    <string name="settings_backend_pixel">Pixel OEM</string>
+
+    <!-- Quick Tile & Shortcuts -->
+    <string name="tile_nfc_off">NFC Off</string>
+    <string name="tile_active_sub">Active • Tap to restore</string>
+    <string name="tile_default_sub">Default UID</string>
+    <string name="tile_no_cards">No cards</string>
+    <string name="tile_no_saved_cards">No saved cards in MimicTap</string>
+    <string name="tile_active_toast">Active: %1$s</string>
+    <string name="shortcut_card_not_found">Card not found</string>
+    <string name="shortcut_switched_to">Switched to %1$s</string>
+    <string name="shortcut_invalid_uid">Invalid UID</string>
+    <string name="shortcut_toggle_label">Toggle %1$s</string>
+
+    <!-- NCI Engine status messages -->
+    <string name="nci_hw_unavailable">NFC hardware is unavailable.</string>
+    <string name="nci_nfc_off">NFC is off. Turn on NFC first.</string>
+    <string name="nci_nfc_off_restore">NFC is off. Turn on NFC to restore controller config.</string>
+    <string name="nci_perm_missing">WRITE_SECURE_SETTINGS permission is not granted.</string>
+    <string name="nci_pixel_active">Active UID: %1$s</string>
+    <string name="nci_pixel_emulate_failed">Pixel OEM emulate failed: %1$s</string>
+    <string name="nci_pixel_restored">Restored System Default</string>
+    <string name="nci_pixel_restore_failed">Pixel OEM restore failed: %1$s</string>
+    <string name="nci_set_config_failed">CORE_SET_CONFIG failed: %1$s</string>
+    <string name="nci_rejected_config">NFCC rejected config (%1$s)%2$s</string>
+    <string name="nci_readback_mismatch">Readback mismatch: expected %1$s, got %2$s</string>
+    <string name="nci_active_verified">Active UID verified: %1$s</string>
+    <string name="nci_uid_applied">UID applied: %1$s</string>
+    <string name="nci_reset_random_uid">Reset to random UID (%1$s)</string>
+    <string name="nci_rejected_reset">NFCC rejected reset (%1$s)</string>
+    <string name="nci_reset_failed">Reset failed: %1$s</string>
+    <string name="nci_restore_failed">Restore failed: %1$s</string>
+    <string name="nci_rejected_restore">NFCC rejected restore (%1$s)</string>
+    <string name="nci_restored_default">Restored System Default</string>
+    <string name="nci_restored_default_uid">Restored System Default (%1$s)</string>
+    <string name="nci_snapshot_failed">Failed to snapshot original NFCC config (%1$s)</string>
+    <string name="nci_snapshot_status_error">Snapshot CORE_GET_CONFIG returned %1$s</string>
+    <string name="nci_snapshot_incomplete">Incomplete NFCC snapshot (got: %1$s)</string>
+    <string name="nci_snapshot_external_uid">NFCC is currently on an external static UID (%1$s). Reset default or toggle NFC off/on first.</string>
+</resources>

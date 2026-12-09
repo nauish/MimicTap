@@ -68,26 +68,28 @@ Tested on **Xiaomi 15 (`24129PN74G` / `dada_global`)**:
 - Implement `applyUid(uid: ByteArray, muteTypeF: Boolean)` with post-resume readback verification.
 - Implement `restoreOriginalConfig()` with readback verification and a `BOOT_COMPLETED` / app-startup recovery check if a previous session didn't restore cleanly.
 
-### Phase 4 — Card Management & Quick UX
-- Scan physical NFC-A cards via `NfcAdapter.enableReaderMode` (`tag.id`) + manual hex UID entry (4 / 7 / 10 bytes).
-- Store saved cards locally (JSON / DataStore / Room).
-- Add a Quick Settings `TileService` so you can toggle a card on right before tapping a door/elevator and immediately restore defaults afterward (keeping Google Pay random UIDs and FeliCa intact).
+### Phase 4 — Card Management, Custom Card Faces & Quick UX
+- Scan physical NFC-A cards via `NfcAdapter.enableReaderMode` (`tag.id`) + manual hex UID entry (4 / 7 / 10 bytes), paste, and random UID generator.
+- **Custom Card Faces (卡面設定):** Customize each card's appearance with preset Material/gradient palettes, custom background image/photo picker (stored locally), optional icon/label badge, and Compact / Expanded card views.
+- Store saved cards locally (JSON / DataStore / Room) with CSV & JSON backup/restore (Merge / Replace) and drag-to-reorder.
+- Unlimited cards — **no IAP, no ads, no analytics, no `INTERNET` permission**.
+- Add a Quick Settings `TileService`, home screen shortcuts, and optional auto-restore timer / screen-off restore so Google Pay random UIDs and FeliCa stay intact.
 
 ---
 
 ## Task List
 
-- [ ] Initialize Gradle / Android Kotlin + Compose project (`minSdk 35`, `targetSdk 36`, no `INTERNET` permission)
-- [ ] Implement `NfcReflector` for `NfcVendorNciCallback`, `sendVendorNciMessage`, and `pausePolling` / `resumePolling`
-- [ ] Implement NCI TLV builder & parser (`CORE_GET_CONFIG` / `CORE_SET_CONFIG`)
-- [ ] Build Read-Only Diagnostic Probe UI & verify on Xiaomi 15 (ST54L)
-- [ ] Implement original config snapshot & safe restore (`restoreOriginalConfig`)
-- [ ] Implement `applyUid` + optional Type-F mute + post-resume readback verification
-- [ ] Implement NFC Reader Mode card scanner & local card list (add / rename / delete)
-- [ ] Add Quick Settings `TileService` for fast activate / auto-restore
-- [ ] *(Optional)* Add Shizuku support for on-device `WRITE_SECURE_SETTINGS` grant
-- [ ] *(Optional)* Add `NfcOemExtension.emulateNfcTechnologyATag` backend for Pixel devices
-- [ ] Add unit tests for NCI TLV encoding/decoding and UID validation (4 / 7 / 10 bytes)
+- [x] Initialize Gradle / Android Kotlin + Compose project (`minSdk 35`, `targetSdk 36`, no `INTERNET` permission)
+- [x] Implement `NfcReflector` for `NfcVendorNciCallback`, `sendVendorNciMessage`, and `pausePolling` / `resumePolling`
+- [x] Implement NCI TLV builder & parser (`CORE_GET_CONFIG` / `CORE_SET_CONFIG`)
+- [x] Build Read-Only Diagnostic Probe UI & verify on Xiaomi 15 (ST54L)
+- [x] Implement original config snapshot & safe restore (`restoreOriginalConfig`)
+- [x] Implement `applyUid` + optional Type-F mute + post-resume readback verification
+- [x] Implement NFC Reader Mode card scanner, local card list (add / edit / rename / delete / reorder), and **Custom Card Face** editor (preset gradients, custom image, icon)
+- [x] Add Quick Settings `TileService`, home screen shortcuts & auto-restore timer
+- [x] *(Optional)* Add Shizuku support for on-device `WRITE_SECURE_SETTINGS` grant
+- [x] *(Optional)* Add `NfcOemExtension.emulateNfcTechnologyATag` backend for Pixel devices
+- [x] Add unit tests for NCI TLV encoding/decoding and UID validation (4 / 7 / 10 bytes)
 
 ---
 
