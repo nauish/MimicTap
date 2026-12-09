@@ -18,9 +18,35 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            System.getenv("ANDROID_KEY_STORE_FILE")?.let { storeFile = file(it) }
+            System.getenv("ANDROID_KEY_STORE_PASSWORD")?.let { storePassword = it }
+            System.getenv("ANDROID_KEY_ALIAS")?.let { keyAlias = it }
+            System.getenv("ANDROID_KEY_PASSWORD")?.let { keyPassword = it }
+        }
+    }
+
+    val androidReleaseSigningConfigured = listOf(
+        "ANDROID_KEY_STORE_FILE",
+        "ANDROID_KEY_STORE_PASSWORD",
+        "ANDROID_KEY_ALIAS",
+        "ANDROID_KEY_PASSWORD",
+    ).all { !System.getenv(it).isNullOrBlank() }
+
+    val useDebugSignForRelease = providers.gradleProperty("useDebugSignForRelease")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
+
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = when {
+                androidReleaseSigningConfigured -> signingConfigs.getByName("release")
+                useDebugSignForRelease -> signingConfigs.getByName("debug")
+                else -> null
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -59,6 +85,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

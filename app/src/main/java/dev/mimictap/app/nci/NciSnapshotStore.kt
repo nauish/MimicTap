@@ -94,6 +94,12 @@ class NciSnapshotStore(context: Context) {
         prefs.edit().putInt(KEY_BACKEND_MODE, mode).apply()
     }
 
+    fun isAppLockEnabled(): Boolean = prefs.getBoolean(KEY_APP_LOCK, false)
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
+    }
+
     private fun hexToBytes(hex: String): ByteArray {
         val clean = hex.trim()
         return ByteArray(clean.length / 2) { i ->
@@ -110,5 +116,6 @@ class NciSnapshotStore(context: Context) {
         private const val KEY_DARK_MODE = "dark_mode"
         private const val KEY_COMPACT_MODE = "compact_mode"
         private const val KEY_BACKEND_MODE = "backend_mode"
+        private const val KEY_APP_LOCK = "app_lock_enabled"
     }
 }

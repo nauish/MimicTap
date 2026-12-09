@@ -3,8 +3,11 @@ package dev.mimictap.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
@@ -108,6 +112,7 @@ import dev.mimictap.app.ui.components.ExpressiveSectionGroup
 import dev.mimictap.app.ui.components.FloatingNavItem
 import dev.mimictap.app.ui.components.SegmentPosition
 import dev.mimictap.app.ui.components.SegmentedActionRow
+import dev.mimictap.app.ui.components.SegmentedSwitchRow
 import dev.mimictap.app.ui.dialogs.BackupRestoreDialog
 import dev.mimictap.app.ui.dialogs.ReorderCardsDialog
 import dev.mimictap.app.ui.dialogs.SettingsDialog
@@ -147,6 +152,8 @@ fun MimicTapApp(
     var compactMode by remember { mutableStateOf(engine.snapshotStore.isCompactMode()) }
     var autoRestoreSec by remember { mutableIntStateOf(engine.snapshotStore.getAutoRestoreSeconds()) }
     var backendMode by remember { mutableIntStateOf(engine.snapshotStore.getBackendMode()) }
+    var appLockEnabled by remember { mutableStateOf(engine.snapshotStore.isAppLockEnabled()) }
+    var isUnlocked by remember { mutableStateOf(!engine.snapshotStore.isAppLockEnabled()) }
     var countdownRemaining by remember { mutableIntStateOf(0) }
 
     var searchVisible by remember { mutableStateOf(false) }
@@ -293,6 +300,85 @@ fun MimicTapApp(
         scope.launch {
             snackbarHostState.showSnackbar(context.getString(R.string.copied_to_clipboard, label))
         }
+    }
+
+    fun shareBackup(fileName: String, mimeType: String, content: String) {
+        runCatching {
+            val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+            val file = File(dir, fileName)
+            file.writeText(content)
+            val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.backup", file)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(
+                Intent.createChooser(shareIntent, context.getString(R.string.backup_share_chooser))
+            )
+        }.onFailure { err ->
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.backup_export_failed, err.message ?: ""))
+            }
+        }
+    }
+
+    if (appLockEnabled && !isUnlocked) {
+        LaunchedEffect(Unit) {
+            AppLockHelper.authenticate(
+                context = context,
+                title = context.getString(R.string.app_lock_title),
+                subtitle = context.getString(R.string.app_lock_subtitle),
+                onSuccess = { isUnlocked = true },
+                onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            )
+        }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(56.dp),
+                )
+                Spacer(Modifier.size(16.dp))
+                Text(
+                    text = stringResource(R.string.app_lock_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.app_lock_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(24.dp))
+                Button(
+                    onClick = {
+                        AppLockHelper.authenticate(
+                            context = context,
+                            title = context.getString(R.string.app_lock_title),
+                            subtitle = context.getString(R.string.app_lock_subtitle),
+                            onSuccess = { isUnlocked = true },
+                            onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                        )
+                    },
+                ) {
+                    Text(stringResource(R.string.app_lock_unlock))
+                }
+            }
+        }
+        return
     }
 
     fun grantViaShizuku() {
@@ -845,8 +931,28 @@ fun MimicTapApp(
                                 title = stringResource(R.string.settings_auto_restore),
                                 subtitle = stringResource(R.string.settings_auto_restore_desc),
                                 trailingText = autoRestoreLabel,
-                                position = SegmentPosition.Last,
+                                position = SegmentPosition.Middle,
                                 onClick = { showSettingsModal = true },
+                            )
+                            SegmentedSwitchRow(
+                                title = stringResource(R.string.app_lock),
+                                subtitle = stringResource(R.string.app_lock_desc),
+                                checked = appLockEnabled,
+                                position = SegmentPosition.Last,
+                                onCheckedChange = { target ->
+                                    AppLockHelper.authenticate(
+                                        context = context,
+                                        title = context.getString(R.string.app_lock),
+                                        subtitle = context.getString(R.string.app_lock_confirm),
+                                        onSuccess = {
+                                            appLockEnabled = target
+                                            engine.snapshotStore.setAppLockEnabled(target)
+                                        },
+                                        onError = { msg ->
+                                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                                        },
+                                    )
+                                },
                             )
                         }
                     }
@@ -932,6 +1038,14 @@ fun MimicTapApp(
         BackupRestoreDialog(
             onExportCsv = { exportCsvLauncher.launch("mimictap_cards.csv") },
             onExportJson = { exportJsonLauncher.launch("mimictap_cards.json") },
+            onShareCsv = {
+                showBackupRestore = false
+                shareBackup("mimictap_cards.csv", "text/csv", CardBackupCodec.encodeCsv(cards))
+            },
+            onShareJson = {
+                showBackupRestore = false
+                shareBackup("mimictap_cards.json", "application/json", CardBackupCodec.encodeJson(cards))
+            },
             onImportFile = { mode ->
                 pendingRestoreMode = mode
                 importLauncher.launch(arrayOf("text/*", "application/json", "application/csv", "*/*"))

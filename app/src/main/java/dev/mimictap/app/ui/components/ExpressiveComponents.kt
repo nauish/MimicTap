@@ -48,6 +48,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -432,6 +433,44 @@ fun SegmentedActionRow(
                     )
                 }
             }
+        },
+        content = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SegmentedSwitchRow(
+    title: String,
+    checked: Boolean,
+    position: SegmentPosition,
+    subtitle: String? = null,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val rowShape = position.toShape()
+    SegmentedListItem(
+        selected = false,
+        onClick = { onCheckedChange(!checked) },
+        shapes = ListItemDefaults.shapes(shape = rowShape, selectedShape = rowShape),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        supportingContent = subtitle?.let {
+            {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        trailingContent = {
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         },
         content = {
             Text(

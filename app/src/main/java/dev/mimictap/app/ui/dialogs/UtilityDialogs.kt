@@ -252,10 +252,13 @@ fun ReorderCardsDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupRestoreDialog(
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
+    onShareCsv: () -> Unit,
+    onShareJson: () -> Unit,
     onImportFile: (RestoreMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -268,9 +271,14 @@ fun BackupRestoreDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.backup_export), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedButton(onClick = onExportCsv) { Text(stringResource(R.string.backup_export_csv)) }
                     OutlinedButton(onClick = onExportJson) { Text(stringResource(R.string.backup_export_json)) }
+                    OutlinedButton(onClick = onShareCsv) { Text(stringResource(R.string.backup_share_csv)) }
+                    OutlinedButton(onClick = onShareJson) { Text(stringResource(R.string.backup_share_json)) }
                 }
 
                 HorizontalDivider()

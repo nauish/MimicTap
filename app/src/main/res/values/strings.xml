@@ -107,6 +107,16 @@
     <string name="backup_export">Export</string>
     <string name="backup_export_csv">Export CSV</string>
     <string name="backup_export_json">Export JSON</string>
+    <string name="backup_share_csv">Share CSV</string>
+    <string name="backup_share_json">Share JSON</string>
+    <string name="backup_share_chooser">Share MimicTap backup</string>
+    <string name="app_lock">App Lock</string>
+    <string name="app_lock_desc">Require biometric or device credential to open MimicTap</string>
+    <string name="app_lock_title">Unlock MimicTap</string>
+    <string name="app_lock_subtitle">Confirm your identity to continue</string>
+    <string name="app_lock_confirm">Confirm your identity to change App Lock</string>
+    <string name="app_lock_no_credential">No screen lock is set up. Set one in system settings first.</string>
+    <string name="app_lock_unlock">Unlock</string>
     <string name="backup_import">Import (CSV or JSON)</string>
     <string name="backup_merge">Merge</string>
     <string name="backup_replace">Replace</string>

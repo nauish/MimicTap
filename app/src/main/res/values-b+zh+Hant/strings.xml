@@ -107,6 +107,16 @@
     <string name="backup_export">匯出</string>
     <string name="backup_export_csv">匯出 CSV</string>
     <string name="backup_export_json">匯出 JSON</string>
+    <string name="backup_share_csv">分享 CSV</string>
+    <string name="backup_share_json">分享 JSON</string>
+    <string name="backup_share_chooser">分享 MimicTap 備份</string>
+    <string name="app_lock">應用程式鎖定</string>
+    <string name="app_lock_desc">開啟 MimicTap 時需要生物辨識或螢幕鎖驗證</string>
+    <string name="app_lock_title">解鎖 MimicTap</string>
+    <string name="app_lock_subtitle">請驗證身分以繼續</string>
+    <string name="app_lock_confirm">請驗證身分以變更應用程式鎖定</string>
+    <string name="app_lock_no_credential">尚未設定螢幕鎖定，請先在系統設定中建立。</string>
+    <string name="app_lock_unlock">解鎖</string>
     <string name="backup_import">匯入（CSV 或 JSON）</string>
     <string name="backup_merge">合併</string>
     <string name="backup_replace">覆蓋</string>
