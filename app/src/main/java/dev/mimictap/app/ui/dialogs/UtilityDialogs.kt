@@ -95,7 +95,7 @@ fun DiagnosticsDialog(
                     CapabilityChip("pause/resume", caps.hasPauseResumePolling)
                     CapabilityChip("sendVendorNci", caps.hasSendVendorNciMessage)
                     CapabilityChip("NciCallback", caps.hasVendorNciCallback)
-                    CapabilityChip("Pixel emulateA", caps.hasPixelEmulateTypeATag)
+                    CapabilityChip("OEM emulateA", caps.hasOemEmulateTypeATag)
                 }
 
                 if (!hasPerm) {
@@ -395,7 +395,7 @@ fun SettingsDialog(
                         listOf(
                             0 to R.string.settings_backend_auto,
                             1 to R.string.settings_backend_raw,
-                            2 to R.string.settings_backend_pixel,
+                            2 to R.string.settings_backend_oem,
                         ).forEach { (code, labelRes) ->
                             FilterChip(
                                 selected = backendMode == code,

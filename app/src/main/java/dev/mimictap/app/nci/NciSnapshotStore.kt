@@ -129,7 +129,7 @@ class NciSnapshotStore(context: Context) {
         prefs.edit().putBoolean(KEY_COMPACT_MODE, compact).apply()
     }
 
-    // 0 = Auto (Raw NCI preferred, Pixel OEM fallback), 1 = Raw NCI, 2 = Pixel OEM API
+    // 0 = Auto (Raw NCI preferred, OEM API fallback), 1 = Raw NCI, 2 = Android NFC OEM API
     fun getBackendMode(): Int = prefs.getInt(KEY_BACKEND_MODE, 0)
 
     fun setBackendMode(mode: Int) {

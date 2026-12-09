@@ -112,13 +112,13 @@ class NciConfigBuilderTest {
     }
 
     @Test
-    fun pixelTypeAProfile_selectsGoogleVsNonGoogleProfile() {
-        assertEquals(PixelTypeAProfile.PIXEL_T4T, PixelTypeAProfile.forManufacturer("Google"))
-        assertEquals(PixelTypeAProfile.PIXEL_T4T, PixelTypeAProfile.forManufacturer("google"))
-        assertEquals(PixelTypeAProfile.CTS_TYPE_4A, PixelTypeAProfile.forManufacturer("Xiaomi"))
-        assertEquals(0x04.toByte(), PixelTypeAProfile.PIXEL_T4T.laBitFrameSdd)
-        assertEquals(0x00.toByte(), PixelTypeAProfile.PIXEL_T4T.laPlatformConfig)
-        assertEquals(0x06.toByte(), PixelTypeAProfile.CTS_TYPE_4A.laBitFrameSdd)
-        assertEquals(0x0C.toByte(), PixelTypeAProfile.CTS_TYPE_4A.laPlatformConfig)
+    fun oemTypeAProfile_selectsGoogleVsNonGoogleProfile() {
+        assertEquals(OemTypeAProfile.GOOGLE_T4T, OemTypeAProfile.forManufacturer("Google"))
+        assertEquals(OemTypeAProfile.GOOGLE_T4T, OemTypeAProfile.forManufacturer("google"))
+        assertEquals(OemTypeAProfile.CTS_TYPE_4A, OemTypeAProfile.forManufacturer("Xiaomi"))
+        assertEquals(0x04.toByte(), OemTypeAProfile.GOOGLE_T4T.laBitFrameSdd)
+        assertEquals(0x00.toByte(), OemTypeAProfile.GOOGLE_T4T.laPlatformConfig)
+        assertEquals(0x06.toByte(), OemTypeAProfile.CTS_TYPE_4A.laBitFrameSdd)
+        assertEquals(0x0C.toByte(), OemTypeAProfile.CTS_TYPE_4A.laPlatformConfig)
     }
 }

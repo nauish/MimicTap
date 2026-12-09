@@ -141,10 +141,10 @@
     <string name="settings_auto_restore_desc">Automatically restores random UID after activating a card so Google Pay and FeliCa stay intact.</string>
     <string name="settings_off">Off</string>
     <string name="settings_backend">NFC Emulation Backend</string>
-    <string name="settings_backend_desc">Auto prefers standard NCI and falls back to the Pixel OEM API when needed.</string>
+    <string name="settings_backend_desc">Auto prefers standard NCI and falls back to the Android NFC OEM API when needed.</string>
     <string name="settings_backend_auto">Auto</string>
     <string name="settings_backend_raw">Raw NCI</string>
-    <string name="settings_backend_pixel">Pixel OEM</string>
+    <string name="settings_backend_oem">OEM API</string>
 
     <!-- Quick Tile & Shortcuts -->
     <string name="tile_nfc_off">NFC Off</string>
@@ -163,10 +163,10 @@
     <string name="nci_nfc_off">NFC is off. Turn on NFC first.</string>
     <string name="nci_nfc_off_restore">NFC is off. Turn on NFC to restore controller config.</string>
     <string name="nci_perm_missing">WRITE_SECURE_SETTINGS permission is not granted.</string>
-    <string name="nci_pixel_active">Active UID: %1$s</string>
-    <string name="nci_pixel_emulate_failed">Pixel OEM emulate failed: %1$s</string>
-    <string name="nci_pixel_restored">Restored System Default</string>
-    <string name="nci_pixel_restore_failed">Pixel OEM restore failed: %1$s</string>
+    <string name="nci_oem_active">Active UID: %1$s</string>
+    <string name="nci_oem_emulate_failed">OEM API emulate failed: %1$s</string>
+    <string name="nci_oem_restored">Restored System Default</string>
+    <string name="nci_oem_restore_failed">OEM API restore failed: %1$s</string>
     <string name="nci_set_config_failed">CORE_SET_CONFIG failed: %1$s</string>
     <string name="nci_rejected_config">NFCC rejected config (%1$s)%2$s</string>
     <string name="nci_readback_mismatch">Readback mismatch: expected %1$s, got %2$s</string>

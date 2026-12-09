@@ -446,14 +446,14 @@ class NciEngine(
 
             val caps = NfcReflector.inspectCapabilities(adapter)
             val backendMode = snapshotStore.getBackendMode()
-            val usePixelBackend = when (backendMode) {
-                2 -> caps.hasPixelEmulateTypeATag
+            val useOemBackend = when (backendMode) {
+                2 -> caps.hasOemEmulateTypeATag
                 1 -> false
-                else -> !caps.supportsRawNci && caps.hasPixelEmulateTypeATag
+                else -> !caps.supportsRawNci && caps.hasOemEmulateTypeATag
             }
-            if (usePixelBackend) {
+            if (useOemBackend) {
                 return@withContext runCatching {
-                    val ok = NfcReflector.emulatePixelTypeATag(adapter, uid)
+                    val ok = NfcReflector.emulateOemTypeATag(adapter, uid)
                     if (!ok) error("emulateNfcTechnologyATag returned false")
                     if (caps.supportsRawNci) {
                         runCatching {
@@ -479,10 +479,10 @@ class NciEngine(
                     snapshotStore.setActiveCardId(cardId)
                     if (cardId != null) snapshotStore.setLastUsedCardId(cardId)
                     val hex = uid.toHexString(":")
-                    NciOperationResult.Success(appContext.getString(R.string.nci_pixel_active, hex), verifiedUidHex = hex)
+                    NciOperationResult.Success(appContext.getString(R.string.nci_oem_active, hex), verifiedUidHex = hex)
                 }.getOrElse { err ->
                     NciOperationResult.Failure(
-                        appContext.getString(R.string.nci_pixel_emulate_failed, err.message ?: err.javaClass.simpleName)
+                        appContext.getString(R.string.nci_oem_emulate_failed, err.message ?: err.javaClass.simpleName)
                     )
                 }
             }
@@ -577,14 +577,14 @@ class NciEngine(
 
             val caps = NfcReflector.inspectCapabilities(adapter)
             val backendMode = snapshotStore.getBackendMode()
-            val usePixelBackend = when (backendMode) {
-                2 -> caps.hasPixelEmulateTypeATag
+            val useOemBackend = when (backendMode) {
+                2 -> caps.hasOemEmulateTypeATag
                 1 -> false
-                else -> !caps.supportsRawNci && caps.hasPixelEmulateTypeATag
+                else -> !caps.supportsRawNci && caps.hasOemEmulateTypeATag
             }
-            if (usePixelBackend) {
+            if (useOemBackend) {
                 return@withContext runCatching {
-                    NfcReflector.emulatePixelTypeATag(adapter, null)
+                    NfcReflector.emulateOemTypeATag(adapter, null)
                     if (caps.supportsRawNci && snapshotStore.isTypeFMuted()) {
                         runCatching {
                             transport.withSession(adapter) { session ->
@@ -599,10 +599,10 @@ class NciEngine(
                     }
                     snapshotStore.setPendingRestore(false)
                     snapshotStore.setActiveCardId(null)
-                    NciOperationResult.Success(appContext.getString(R.string.nci_pixel_restored))
+                    NciOperationResult.Success(appContext.getString(R.string.nci_oem_restored))
                 }.getOrElse { err ->
                     NciOperationResult.Failure(
-                        appContext.getString(R.string.nci_pixel_restore_failed, err.message ?: err.javaClass.simpleName)
+                        appContext.getString(R.string.nci_oem_restore_failed, err.message ?: err.javaClass.simpleName)
                     )
                 }
             }

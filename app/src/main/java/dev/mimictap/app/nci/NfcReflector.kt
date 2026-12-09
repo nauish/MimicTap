@@ -13,13 +13,13 @@ data class NfcApiCapabilities(
     val hasPauseResumePolling: Boolean,
     val hasSendVendorNciMessage: Boolean,
     val hasVendorNciCallback: Boolean,
-    val hasPixelEmulateTypeATag: Boolean,
+    val hasOemEmulateTypeATag: Boolean,
 ) {
     val supportsRawNci: Boolean
         get() = hasSendVendorNciMessage && hasVendorNciCallback
 }
 
-data class PixelTypeAProfile(
+data class OemTypeAProfile(
     val name: String,
     val laBitFrameSdd: Byte,
     val laPlatformConfig: Byte,
@@ -27,11 +27,11 @@ data class PixelTypeAProfile(
     val liARatsTb1: Byte = 0x40,
 ) {
     companion object {
-        val PIXEL_T4T = PixelTypeAProfile("pixel-t4t", laBitFrameSdd = 0x04, laPlatformConfig = 0x00)
-        val CTS_TYPE_4A = PixelTypeAProfile("cts-type-4a", laBitFrameSdd = 0x06, laPlatformConfig = 0x0C)
+        val GOOGLE_T4T = OemTypeAProfile("google-t4t", laBitFrameSdd = 0x04, laPlatformConfig = 0x00)
+        val CTS_TYPE_4A = OemTypeAProfile("cts-type-4a", laBitFrameSdd = 0x06, laPlatformConfig = 0x0C)
 
-        fun forManufacturer(manufacturer: String?): PixelTypeAProfile =
-            if ("google".equals(manufacturer, ignoreCase = true)) PIXEL_T4T else CTS_TYPE_4A
+        fun forManufacturer(manufacturer: String?): OemTypeAProfile =
+            if ("google".equals(manufacturer, ignoreCase = true)) GOOGLE_T4T else CTS_TYPE_4A
     }
 }
 
@@ -101,7 +101,7 @@ object NfcReflector {
             findMethodOrNull(adapterClass, "pausePolling", Int::class.javaPrimitiveType!!) != null &&
                 findMethodOrNull(adapterClass, "resumePolling") != null
 
-        val hasPixelEmulate = oemClass != null &&
+        val hasOemEmulate = oemClass != null &&
             findMethodOrNull(oemClass, "emulateNfcTechnologyATag", *EMULATE_TYPE_A_PARAM_TYPES) != null
 
         val caps = NfcApiCapabilities(
@@ -109,7 +109,7 @@ object NfcReflector {
             hasPauseResumePolling = hasOemPauseResume || hasHiddenAdapterPauseResume,
             hasSendVendorNciMessage = hasSendVendor,
             hasVendorNciCallback = hasRegisterCallback,
-            hasPixelEmulateTypeATag = hasPixelEmulate,
+            hasOemEmulateTypeATag = hasOemEmulate,
         )
         if (adapter != null) {
             cachedCapabilities = caps
@@ -250,10 +250,10 @@ object NfcReflector {
      *   byte laPlatformConfig, byte laSelInfo, byte[] uid, byte liARatsTb1, byte[] histBy)
      * Passing uid = null disables emulation and restores default UID behavior.
      */
-    fun emulatePixelTypeATag(
+    fun emulateOemTypeATag(
         adapter: NfcAdapter,
         uid: ByteArray?,
-        profile: PixelTypeAProfile = PixelTypeAProfile.forManufacturer(Build.MANUFACTURER),
+        profile: OemTypeAProfile = OemTypeAProfile.forManufacturer(Build.MANUFACTURER),
     ): Boolean {
         val oem = getOemExtension(adapter)
         val method = requireMethod(oem.javaClass, "emulateNfcTechnologyATag", *EMULATE_TYPE_A_PARAM_TYPES)
@@ -272,11 +272,14 @@ object NfcReflector {
             )
         }
         return when (res) {
-            is Int -> when (res) {
-                0 -> true
-                1 -> throw IllegalStateException("NFC is disabled (OEM status 1)")
-                2 -> throw IllegalStateException("NFC controller rejected Type-A emulation (OEM status 2)")
-                else -> throw IllegalStateException("Unknown NFC OEM status: $res")
+            is Int -> {
+                val statusCode: Int = res
+                when (statusCode) {
+                    0 -> true
+                    1 -> throw IllegalStateException("NFC is disabled (OEM status 1)")
+                    2 -> throw IllegalStateException("NFC controller rejected Type-A emulation (OEM status 2)")
+                    else -> throw IllegalStateException("Unknown NFC OEM status: $statusCode")
+                }
             }
             is Boolean -> res
             null -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: null")

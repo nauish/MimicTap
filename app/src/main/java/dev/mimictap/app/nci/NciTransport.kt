@@ -32,7 +32,7 @@ data class DiagnosticProbeReport(
         appendLine("Device: $deviceModel (Android $androidVersion, SDK $sdkInt)")
         appendLine("NFC Hardware: $hasNfcHardware | Enabled: $isNfcEnabled")
         appendLine("WRITE_SECURE_SETTINGS: $hasWriteSecureSettings")
-        appendLine("APIs: oemExt=${capabilities.hasNfcOemExtension}, pauseResume=${capabilities.hasPauseResumePolling}, sendVendorNci=${capabilities.hasSendVendorNciMessage}, callback=${capabilities.hasVendorNciCallback}, pixelEmulate=${capabilities.hasPixelEmulateTypeATag}")
+        appendLine("APIs: oemExt=${capabilities.hasNfcOemExtension}, pauseResume=${capabilities.hasPauseResumePolling}, sendVendorNci=${capabilities.hasSendVendorNciMessage}, callback=${capabilities.hasVendorNciCallback}, oemEmulateA=${capabilities.hasOemEmulateTypeATag}")
         if (response != null) {
             appendLine("CORE_GET_CONFIG: ${NciConstants.statusName(response.status)} (${latencyMs ?: 0} ms)")
             for (param in response.params) {

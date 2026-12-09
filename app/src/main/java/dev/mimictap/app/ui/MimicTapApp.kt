@@ -802,7 +802,7 @@ fun MimicTapApp(
                                         StatusChip("pause/resume", caps.hasPauseResumePolling)
                                         StatusChip("sendVendorNci", caps.hasSendVendorNciMessage)
                                         StatusChip("NciCallback", caps.hasVendorNciCallback)
-                                        StatusChip("Pixel emulateA", caps.hasPixelEmulateTypeATag)
+                                        StatusChip("OEM emulateA", caps.hasOemEmulateTypeATag)
                                     }
                                 }
                             }
@@ -908,7 +908,7 @@ fun MimicTapApp(
                 }
                 val backendLabel = when (backendMode) {
                     1 -> stringResource(R.string.settings_backend_raw)
-                    2 -> stringResource(R.string.settings_backend_pixel)
+                    2 -> stringResource(R.string.settings_backend_oem)
                     else -> stringResource(R.string.settings_backend_auto)
                 }
 

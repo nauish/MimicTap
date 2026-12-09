@@ -141,10 +141,10 @@
     <string name="settings_auto_restore_desc">啟用卡片後於指定秒數自動還原隨機 UID，避免影響 Google Pay 與 FeliCa。</string>
     <string name="settings_off">關閉</string>
     <string name="settings_backend">NFC 模擬後端</string>
-    <string name="settings_backend_desc">「自動」會優先使用標準 NCI，必要時回退至 Pixel OEM API。</string>
+    <string name="settings_backend_desc">「自動」會優先使用標準 NCI，必要時回退至 Android NFC OEM API。</string>
     <string name="settings_backend_auto">自動</string>
     <string name="settings_backend_raw">原始 NCI</string>
-    <string name="settings_backend_pixel">Pixel OEM</string>
+    <string name="settings_backend_oem">OEM API</string>
 
     <!-- Quick Tile & Shortcuts -->
     <string name="tile_nfc_off">NFC 已關閉</string>
@@ -163,10 +163,10 @@
     <string name="nci_nfc_off">NFC 目前已關閉，請先開啟 NFC。</string>
     <string name="nci_nfc_off_restore">NFC 目前已關閉，請先開啟 NFC 以還原設定。</string>
     <string name="nci_perm_missing">尚未授予 WRITE_SECURE_SETTINGS 權限。</string>
-    <string name="nci_pixel_active">已啟用 UID：%1$s</string>
-    <string name="nci_pixel_emulate_failed">Pixel OEM 模擬失敗：%1$s</string>
-    <string name="nci_pixel_restored">已還原為系統預設</string>
-    <string name="nci_pixel_restore_failed">Pixel OEM 還原失敗：%1$s</string>
+    <string name="nci_oem_active">已啟用 UID：%1$s</string>
+    <string name="nci_oem_emulate_failed">OEM API 模擬失敗：%1$s</string>
+    <string name="nci_oem_restored">已還原為系統預設</string>
+    <string name="nci_oem_restore_failed">OEM API 還原失敗：%1$s</string>
     <string name="nci_set_config_failed">寫入 NCI 設定失敗：%1$s</string>
     <string name="nci_rejected_config">NFC 晶片拒絕設定（%1$s）%2$s</string>
     <string name="nci_readback_mismatch">回讀驗證不符：預期 %1$s，實際 %2$s</string>

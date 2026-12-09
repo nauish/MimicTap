@@ -13,7 +13,7 @@ Tested on **Xiaomi 15 (`24129PN74G` / `dada_global`)**:
   - `NfcAdapter.getNfcOemExtension()` (`pausePolling` / `resumePolling`)
   - `NfcAdapter.sendVendorNciMessage(...)`
   - `NfcAdapter.registerNfcVendorNciCallback(...)` / `unregisterNfcVendorNciCallback(...)`
-  - *(Note: Pixel-specific `NfcOemExtension.emulateNfcTechnologyATag` is absent on Xiaomi HyperOS, so this project targets the raw NCI `CORE_GET_CONFIG` / `CORE_SET_CONFIG` path directly, with optional support for `emulateNfcTechnologyATag` on Pixels.)*
+  - *(Note: `NfcOemExtension.emulateNfcTechnologyATag` is absent on Xiaomi HyperOS, so this project targets the raw NCI `CORE_GET_CONFIG` / `CORE_SET_CONFIG` path directly, with optional support for the Android NFC OEM API on supported devices.)*
 
 ---
 
@@ -88,7 +88,7 @@ Tested on **Xiaomi 15 (`24129PN74G` / `dada_global`)**:
 - [x] Implement NFC Reader Mode card scanner, local card list (add / edit / rename / delete / reorder), and **Custom Card Face** editor (preset gradients, custom image, icon)
 - [x] Add Quick Settings `TileService`, home screen shortcuts & auto-restore timer
 - [x] *(Optional)* Add Shizuku support for on-device `WRITE_SECURE_SETTINGS` grant
-- [x] *(Optional)* Add `NfcOemExtension.emulateNfcTechnologyATag` backend for Pixel devices
+- [x] *(Optional)* Add `NfcOemExtension.emulateNfcTechnologyATag` OEM API backend for supported Android 15/16+ devices
 - [x] Add unit tests for NCI TLV encoding/decoding and UID validation (4 / 7 / 10 bytes)
 
 ---
