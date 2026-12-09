@@ -436,18 +436,14 @@ fun MimicTapApp(
     }
 
     fun activateCard(card: NfcCard) {
-        if (isBusy) return
+        if (isBusy || activeCardId == card.id) return
         scope.launch {
             isBusy = true
-            val res = if (activeCardId == card.id) {
-                engine.restoreOriginalConfig()
+            val parsed = UidValidator.parse(card.uidHex)
+            val res = if (parsed is UidValidationResult.Valid) {
+                engine.applyUid(parsed.bytes, card.muteTypeF, card.id)
             } else {
-                val parsed = UidValidator.parse(card.uidHex)
-                if (parsed is UidValidationResult.Valid) {
-                    engine.applyUid(parsed.bytes, card.muteTypeF, card.id)
-                } else {
-                    NciOperationResult.Failure(context.getString(R.string.shortcut_invalid_uid))
-                }
+                NciOperationResult.Failure(context.getString(R.string.shortcut_invalid_uid))
             }
             activeCardId = engine.snapshotStore.getActiveCardId()
             liveHardwareState = engine.readLiveHardwareState(cards)
@@ -749,7 +745,7 @@ fun MimicTapApp(
                     item(key = "system_default") {
                         val isDefaultActive = activeCardId == null && externalUid == null
                         val defaultSubtitle = when {
-                            isDefaultActive && liveDefaultUid != null -> liveDefaultUid
+                            isDefaultActive && liveDefaultUid != null && !liveDefaultUid.equals("08:00:00:00", ignoreCase = true) -> liveDefaultUid
                             countdownRemaining > 0 -> stringResource(R.string.auto_restore_in, countdownRemaining)
                             else -> "08:**:**:**"
                         }

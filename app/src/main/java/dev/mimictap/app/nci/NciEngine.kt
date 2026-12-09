@@ -824,6 +824,7 @@ class NciEngine(
                                 val readback = session.coreGetConfig(listOf(NciConstants.PARAM_LA_NFCID1))
                                     .getOrNull()?.params?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }
                                     ?.value?.toHexString(":")
+                                    ?.let { if (it.equals("08:00:00:00", ignoreCase = true)) "08:**:**:**" else it }
                                 NciOperationResult.Success(
                                     message = if (readback != null) {
                                         appContext.getString(R.string.nci_reset_random_uid, readback)
@@ -868,6 +869,7 @@ class NciEngine(
                 when (outcome) {
                     is RawRestoreOutcome.Success -> {
                         val readbackHex = outcome.verifiedUid?.toHexString(":")
+                            ?.let { if (it.equals("08:00:00:00", ignoreCase = true)) "08:**:**:**" else it }
                         // Keep pendingRestore=true only if Type-F restore was incomplete so startup recovery retries it.
                         snapshotStore.setPendingRestore(!outcome.typeFRestored)
                         snapshotStore.setLastActiveBackend(0)
