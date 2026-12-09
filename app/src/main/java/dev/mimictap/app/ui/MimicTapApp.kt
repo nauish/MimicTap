@@ -168,6 +168,7 @@ fun MimicTapApp(
     var compactMode by remember { mutableStateOf(engine.snapshotStore.isCompactMode()) }
     var autoRestoreSec by remember { mutableIntStateOf(engine.snapshotStore.getAutoRestoreSeconds()) }
     var backendMode by remember { mutableIntStateOf(engine.snapshotStore.getBackendMode()) }
+    var reapplyOnBoot by remember { mutableStateOf(engine.snapshotStore.isReapplyOnBootEnabled()) }
     var appLockEnabled by remember { mutableStateOf(engine.snapshotStore.isAppLockEnabled()) }
     var isUnlocked by remember { mutableStateOf(!engine.snapshotStore.isAppLockEnabled()) }
     var countdownRemaining by remember { mutableIntStateOf(0) }
@@ -1034,8 +1035,21 @@ fun MimicTapApp(
                                 title = stringResource(R.string.settings_backend),
                                 subtitle = stringResource(R.string.settings_backend_desc),
                                 trailingText = backendLabel,
-                                position = SegmentPosition.Single,
+                                position = SegmentPosition.First,
                                 onClick = { showSettingsModal = true },
+                            )
+                            SegmentedSwitchRow(
+                                title = stringResource(R.string.settings_reapply_on_boot),
+                                subtitle = stringResource(R.string.settings_reapply_on_boot_desc),
+                                checked = reapplyOnBoot,
+                                position = SegmentPosition.Last,
+                                onCheckedChange = { enabled ->
+                                    reapplyOnBoot = enabled
+                                    engine.snapshotStore.setReapplyOnBootEnabled(enabled)
+                                    if (enabled && activeCardId != null) {
+                                        engine.snapshotStore.setResumeCardId(activeCardId)
+                                    }
+                                },
                             )
                         }
                     }

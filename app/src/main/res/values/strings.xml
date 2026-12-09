@@ -147,6 +147,8 @@
     <string name="settings_backend_auto">Auto</string>
     <string name="settings_backend_raw">Raw NCI</string>
     <string name="settings_backend_oem">OEM API</string>
+    <string name="settings_reapply_on_boot">Re-apply Card on Boot / NFC On</string>
+    <string name="settings_reapply_on_boot_desc">Automatically re-applies the active card after reboot or turning NFC back on. Enable background autostart in system settings if your ROM restricts it.</string>
 
     <!-- Quick Tile & Shortcuts -->
     <string name="tile_nfc_off">NFC Off</string>

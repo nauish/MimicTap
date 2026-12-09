@@ -632,6 +632,7 @@ class NciEngine(
                     snapshotStore.setPendingRestore(true)
                     snapshotStore.setLastActiveBackend(2)
                     snapshotStore.setActiveCardId(cardId)
+                    snapshotStore.setResumeCardId(cardId)
                     if (cardId != null) snapshotStore.setLastUsedCardId(cardId)
                     val hex = uid.toHexString(":")
                     NciOperationResult.Success(appContext.getString(R.string.nci_oem_active, hex), verifiedUidHex = hex)
@@ -684,6 +685,7 @@ class NciEngine(
                         val verifiedHex = outcome.verifiedUid.toHexString(":")
                         snapshotStore.setLastActiveBackend(1)
                         snapshotStore.setActiveCardId(cardId)
+                        snapshotStore.setResumeCardId(cardId)
                         if (cardId != null) {
                             snapshotStore.setLastUsedCardId(cardId)
                         }
@@ -766,6 +768,7 @@ class NciEngine(
                     snapshotStore.setPendingRestore(false)
                     snapshotStore.setLastActiveBackend(0)
                     snapshotStore.setActiveCardId(null)
+                    snapshotStore.setResumeCardId(null)
                     NciOperationResult.Success(appContext.getString(R.string.nci_oem_restored))
                 }
                 if (oemResult.isSuccess || !NciConfigBuilder.shouldFallbackToRawNci(backendMode, caps)) {
@@ -821,6 +824,7 @@ class NciEngine(
                                 snapshotStore.setPendingRestore(false)
                                 snapshotStore.setLastActiveBackend(0)
                                 snapshotStore.setActiveCardId(null)
+                                snapshotStore.setResumeCardId(null)
                                 val readback = session.coreGetConfig(listOf(NciConstants.PARAM_LA_NFCID1))
                                     .getOrNull()?.params?.firstOrNull { it.id == NciConstants.PARAM_LA_NFCID1 }
                                     ?.value?.toHexString(":")
@@ -874,6 +878,7 @@ class NciEngine(
                         snapshotStore.setPendingRestore(!outcome.typeFRestored)
                         snapshotStore.setLastActiveBackend(0)
                         snapshotStore.setActiveCardId(null)
+                        snapshotStore.setResumeCardId(null)
                         NciOperationResult.Success(
                             message = if (readbackHex != null) {
                                 appContext.getString(R.string.nci_restored_default_uid, readbackHex)

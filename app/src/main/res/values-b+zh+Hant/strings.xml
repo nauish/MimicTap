@@ -147,6 +147,8 @@
     <string name="settings_backend_auto">自動</string>
     <string name="settings_backend_raw">原始 NCI</string>
     <string name="settings_backend_oem">OEM API</string>
+    <string name="settings_reapply_on_boot">開機／重開 NFC 自動套用卡片</string>
+    <string name="settings_reapply_on_boot_desc">重新開機或關閉再開啟 NFC 後自動恢復啟用中的卡片（部分系統需在應用程式設定開啟自啟動權限）。</string>
 
     <!-- Quick Tile & Shortcuts -->
     <string name="tile_nfc_off">NFC 已關閉</string>
