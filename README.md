@@ -1,4 +1,4 @@
-# Open NFC-UID
+# MimicTap
 
 An open-source, 100% offline, rootless Android app for emulating ISO 14443-A (NFC-A) card UIDs on Android 15/16+ devices using standard Android NFC NCI APIs (`WRITE_SECURE_SETTINGS` via ADB or Shizuku — no root, no `INTERNET` permission, no native `.so` binaries).
 
