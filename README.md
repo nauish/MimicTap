@@ -70,7 +70,7 @@ Tested on **Xiaomi 15 (`24129PN74G` / `dada_global`)**:
 
 ### Phase 4 — Card Management, Custom Card Faces & Quick UX
 - Scan physical NFC-A cards via `NfcAdapter.enableReaderMode` (`tag.id`) + manual hex UID entry (4 / 7 / 10 bytes), paste, and random UID generator.
-- **Custom Card Faces (卡面設定):** Customize each card's appearance with preset Material/gradient palettes, custom background image/photo picker (stored locally), optional icon/label badge, and Compact / Expanded card views.
+- **Custom Card Faces:** Customize each card's appearance with preset Material/gradient palettes, custom background image/photo picker (stored locally), optional icon/label badge, and Compact / Expanded card views.
 - Store saved cards locally (JSON / DataStore / Room) with CSV & JSON backup/restore (Merge / Replace) and drag-to-reorder.
 - Unlimited cards — **no IAP, no ads, no analytics, no `INTERNET` permission**.
 - Add a Quick Settings `TileService`, home screen shortcuts, and optional auto-restore timer / screen-off restore so Google Pay random UIDs and FeliCa stay intact.
@@ -96,4 +96,5 @@ Tested on **Xiaomi 15 (`24129PN74G` / `dada_global`)**:
 ## Limitations
 
 - **UID-only:** Emulates Stage 1 ISO 14443-A anti-collision (`LA_NFCID1`). Does **not** emulate MIFARE Classic Crypto-1 sectors or encrypted transit cards.
-- **Google Pay & Type-F:** While a custom UID is active, Type-A broadcasts the static UID instead of a random `08:xx:xx:xx` UID, and muting Type-F disables FeliCa until restored. Always restore defaults when done.
+- **Static Type-A UID while active:** While a custom card is active, Type-A broadcasts that card's static UID instead of Android's random `08:xx:xx:xx` UID (ISO-DEP / Google Pay HCE stays compatible via `LA_SEL_INFO = 0x20`). Enable the built-in **Auto-Restore timer** or use the Quick Settings tile to return to random UIDs automatically.
+- **Optional Type-F (FeliCa) muting:** FeliCa is unaffected by default. Type-F is only temporarily muted if you explicitly enable the per-card **Mute NFC-F (FeliCa)** switch, and returns to normal once defaults are restored.
