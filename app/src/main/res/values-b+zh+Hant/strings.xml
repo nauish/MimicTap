@@ -147,6 +147,12 @@
     <string name="settings_backend_auto">自動</string>
     <string name="settings_backend_raw">原始 NCI</string>
     <string name="settings_backend_oem">OEM API</string>
+    <string name="settings_active_protocol">目前使用的協定</string>
+    <string name="settings_protocol_idle">閒置（預設）</string>
+    <string name="settings_protocol_idle_desc">目前為系統預設隨機 UID，啟用卡片後會顯示實際使用的協定。</string>
+    <string name="settings_protocol_oem_desc">正透過 Android NFC OEM Extension 進行模擬。</string>
+    <string name="settings_protocol_raw_desc">正透過標準 NCI CORE_SET_CONFIG 進行模擬。</string>
+    <string name="settings_protocol_raw_fallback_desc">自動模式偵測到 OEM API 不可用或被拒，已自動回退至原始 NCI。</string>
     <string name="settings_reapply_on_boot">開機／重開 NFC 自動套用卡片</string>
     <string name="settings_reapply_on_boot_desc">重新開機或關閉再開啟 NFC 後自動恢復啟用中的卡片（部分系統需在應用程式設定開啟自啟動權限）。</string>
 
@@ -170,14 +176,14 @@
     <string name="nci_nfc_off">NFC 目前已關閉，請先開啟 NFC。</string>
     <string name="nci_nfc_off_restore">NFC 目前已關閉，請先開啟 NFC 以還原設定。</string>
     <string name="nci_perm_missing">尚未授予 WRITE_SECURE_SETTINGS 權限。</string>
-    <string name="nci_oem_active">已啟用 UID：%1$s</string>
+    <string name="nci_oem_active">已啟用 UID：%1$s（OEM API）</string>
     <string name="nci_oem_emulate_failed">OEM API 模擬失敗：%1$s</string>
     <string name="nci_oem_restored">已還原為系統預設</string>
     <string name="nci_oem_restore_failed">OEM API 還原失敗：%1$s</string>
     <string name="nci_set_config_failed">寫入 NCI 設定失敗：%1$s</string>
     <string name="nci_rejected_config">NFC 晶片拒絕設定（%1$s）%2$s</string>
     <string name="nci_readback_mismatch">回讀驗證不符：預期 %1$s，實際 %2$s</string>
-    <string name="nci_active_verified">已啟用並驗證 UID：%1$s</string>
+    <string name="nci_active_verified">已啟用 UID：%1$s（NCI）</string>
     <string name="nci_uid_applied">已套用 UID：%1$s</string>
     <string name="nci_reset_random_uid">已重設為隨機 UID（%1$s）</string>
     <string name="nci_rejected_reset">NFC 晶片拒絕重設（%1$s）</string>

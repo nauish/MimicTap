@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,7 +63,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -117,6 +115,7 @@ import dev.mimictap.app.quick.ShortcutHelper
 import dev.mimictap.app.ui.components.CardFaceView
 import dev.mimictap.app.ui.components.ExpressiveFloatingBar
 import dev.mimictap.app.ui.components.ExpressiveSectionGroup
+import dev.mimictap.app.ui.components.ExpressiveSnackbarHost
 import dev.mimictap.app.ui.components.FloatingNavItem
 import dev.mimictap.app.ui.components.SegmentPosition
 import dev.mimictap.app.ui.components.SegmentedActionRow
@@ -168,6 +167,7 @@ fun MimicTapApp(
     var compactMode by remember { mutableStateOf(engine.snapshotStore.isCompactMode()) }
     var autoRestoreSec by remember { mutableIntStateOf(engine.snapshotStore.getAutoRestoreSeconds()) }
     var backendMode by remember { mutableIntStateOf(engine.snapshotStore.getBackendMode()) }
+    var lastActiveBackend by remember { mutableIntStateOf(engine.snapshotStore.getLastActiveBackend()) }
     var reapplyOnBoot by remember { mutableStateOf(engine.snapshotStore.isReapplyOnBootEnabled()) }
     var appLockEnabled by remember { mutableStateOf(engine.snapshotStore.isAppLockEnabled()) }
     var isUnlocked by remember { mutableStateOf(!engine.snapshotStore.isAppLockEnabled()) }
@@ -194,6 +194,7 @@ fun MimicTapApp(
                 refreshTick++
                 cards = repository.loadCards()
                 activeCardId = engine.snapshotStore.getActiveCardId()
+                lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -205,6 +206,7 @@ fun MimicTapApp(
         val state = engine.readLiveHardwareState(cards)
         liveHardwareState = state
         activeCardId = engine.snapshotStore.getActiveCardId()
+        lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
         val recovered = engine.recoverPendingRestoreIfNeeded()
         if (recovered != null) {
             liveHardwareState = engine.readLiveHardwareState(cards)
@@ -229,6 +231,7 @@ fun MimicTapApp(
                 isBusy = true
                 val res = engine.restoreOriginalConfig()
                 activeCardId = engine.snapshotStore.getActiveCardId()
+                lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
                 liveHardwareState = engine.readLiveHardwareState(cards)
                 isBusy = false
                 snackbarHostState.showSnackbar(
@@ -447,8 +450,10 @@ fun MimicTapApp(
                 NciOperationResult.Failure(context.getString(R.string.shortcut_invalid_uid))
             }
             activeCardId = engine.snapshotStore.getActiveCardId()
+            lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
             liveHardwareState = engine.readLiveHardwareState(cards)
             isBusy = false
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(
                 when (res) {
                     is NciOperationResult.Success -> res.message
@@ -464,8 +469,10 @@ fun MimicTapApp(
             isBusy = true
             val res = engine.restoreOriginalConfig()
             activeCardId = engine.snapshotStore.getActiveCardId()
+            lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
             liveHardwareState = engine.readLiveHardwareState(cards)
             isBusy = false
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(
                 when (res) {
                     is NciOperationResult.Success -> res.message
@@ -616,10 +623,9 @@ fun MimicTapApp(
             }
         },
         snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding(),
-            )
+            CompositionLocalProvider(LocalBackdropHaze provides hazeState) {
+                ExpressiveSnackbarHost(hostState = snackbarHostState)
+            }
         },
     ) { innerPadding ->
         val topContentPad = innerPadding.calculateTopPadding() + 8.dp
@@ -1030,6 +1036,18 @@ fun MimicTapApp(
                     }
 
                     item {
+                        val activeProtocolLabel = when (lastActiveBackend) {
+                            2 -> stringResource(R.string.settings_backend_oem)
+                            1 -> stringResource(R.string.settings_backend_raw)
+                            else -> stringResource(R.string.settings_protocol_idle)
+                        }
+                        val activeProtocolSubtitle = when {
+                            lastActiveBackend == 2 -> stringResource(R.string.settings_protocol_oem_desc)
+                            lastActiveBackend == 1 && backendMode == 0 && caps.hasOemEmulateTypeATag ->
+                                stringResource(R.string.settings_protocol_raw_fallback_desc)
+                            lastActiveBackend == 1 -> stringResource(R.string.settings_protocol_raw_desc)
+                            else -> stringResource(R.string.settings_protocol_idle_desc)
+                        }
                         ExpressiveSectionGroup(title = stringResource(R.string.section_nfc_engine)) {
                             SegmentedActionRow(
                                 title = stringResource(R.string.settings_backend),
@@ -1037,6 +1055,14 @@ fun MimicTapApp(
                                 trailingText = backendLabel,
                                 position = SegmentPosition.First,
                                 onClick = { showSettingsModal = true },
+                            )
+                            SegmentedActionRow(
+                                title = stringResource(R.string.settings_active_protocol),
+                                subtitle = activeProtocolSubtitle,
+                                trailingText = activeProtocolLabel,
+                                showArrow = false,
+                                position = SegmentPosition.Middle,
+                                onClick = { selectedTab = MimicTab.DIAGNOSTICS },
                             )
                             SegmentedSwitchRow(
                                 title = stringResource(R.string.settings_reapply_on_boot),

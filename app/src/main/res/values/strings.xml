@@ -147,6 +147,12 @@
     <string name="settings_backend_auto">Auto</string>
     <string name="settings_backend_raw">Raw NCI</string>
     <string name="settings_backend_oem">OEM API</string>
+    <string name="settings_active_protocol">Active Protocol</string>
+    <string name="settings_protocol_idle">Idle (Default)</string>
+    <string name="settings_protocol_idle_desc">Using system default random UID. Activate a card to see the protocol in use.</string>
+    <string name="settings_protocol_oem_desc">Emulating via Android NFC OEM Extension.</string>
+    <string name="settings_protocol_raw_desc">Emulating via standard NCI CORE_SET_CONFIG.</string>
+    <string name="settings_protocol_raw_fallback_desc">Auto mode fell back to standard NCI because OEM API was unavailable or rejected.</string>
     <string name="settings_reapply_on_boot">Re-apply Card on Boot / NFC On</string>
     <string name="settings_reapply_on_boot_desc">Automatically re-applies the active card after reboot or turning NFC back on. Enable background autostart in system settings if your ROM restricts it.</string>
 
@@ -170,14 +176,14 @@
     <string name="nci_nfc_off">NFC is off. Turn on NFC first.</string>
     <string name="nci_nfc_off_restore">NFC is off. Turn on NFC to restore controller config.</string>
     <string name="nci_perm_missing">WRITE_SECURE_SETTINGS permission is not granted.</string>
-    <string name="nci_oem_active">Active UID: %1$s</string>
+    <string name="nci_oem_active">Active UID: %1$s (OEM API)</string>
     <string name="nci_oem_emulate_failed">OEM API emulate failed: %1$s</string>
     <string name="nci_oem_restored">Restored System Default</string>
     <string name="nci_oem_restore_failed">OEM API restore failed: %1$s</string>
     <string name="nci_set_config_failed">CORE_SET_CONFIG failed: %1$s</string>
     <string name="nci_rejected_config">NFCC rejected config (%1$s)%2$s</string>
     <string name="nci_readback_mismatch">Readback mismatch: expected %1$s, got %2$s</string>
-    <string name="nci_active_verified">Active UID verified: %1$s</string>
+    <string name="nci_active_verified">Active UID: %1$s (NCI)</string>
     <string name="nci_uid_applied">UID applied: %1$s</string>
     <string name="nci_reset_random_uid">Reset to random UID (%1$s)</string>
     <string name="nci_rejected_reset">NFCC rejected reset (%1$s)</string>

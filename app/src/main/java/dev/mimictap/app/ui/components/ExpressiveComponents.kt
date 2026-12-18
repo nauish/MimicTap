@@ -49,9 +49,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -537,4 +540,79 @@ fun SegmentedSwitchRow(
             )
         },
     )
+}
+
+/**
+ * Material 3 Expressive floating pill Snackbar that adapts to Liquid Glass mode when enabled.
+ */
+@Composable
+fun ExpressiveSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val isGlass = LocalLiquidGlass.current
+    val glassTint = GlassTokens.floatingBarTint()
+    val snackShape = RoundedCornerShape(24.dp)
+
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    ) { data ->
+        val contentColor = if (isGlass) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.inverseOnSurface
+        }
+        val actionColor = if (isGlass) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.inversePrimary
+        }
+
+        Surface(
+            shape = snackShape,
+            color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.inverseSurface,
+            contentColor = contentColor,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isGlass) 0.dp else 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isGlass) {
+                        Modifier
+                            .glassFill(glassTint, snackShape)
+                            .glassRimBorder(snackShape)
+                    } else {
+                        Modifier
+                    }
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor,
+                    modifier = Modifier.weight(1f),
+                )
+                data.visuals.actionLabel?.let { label ->
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { data.performAction() }) {
+                        Text(
+                            text = label,
+                            color = actionColor,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
