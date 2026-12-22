@@ -1,18 +1,16 @@
 package dev.mimictap.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -26,7 +24,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -35,13 +35,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -59,7 +59,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,13 +71,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.mimictap.app.ui.theme.GlassTokens
 import dev.mimictap.app.ui.theme.LocalLiquidGlass
 import dev.mimictap.app.ui.theme.glassFill
 import dev.mimictap.app.ui.theme.glassRimBorder
+import kotlin.math.roundToInt
 
 data class FloatingNavItem<T>(
     val id: T,
@@ -84,7 +91,10 @@ data class FloatingNavItem<T>(
     val unselectedIcon: ImageVector,
 )
 
-private val FloatingBarHeight = 60.dp
+private val FloatingBarHeight = 64.dp
+private val PillActionHeight = 52.dp
+private val PillInset = 6.dp
+private val PillSlotMaxWidth = 88.dp
 
 /**
  * Google Photos–style Material 3 Expressive floating bottom bar:
@@ -219,6 +229,9 @@ fun <T> ExpressiveFloatingBar(
                         tonalElevation = if (isGlass) 0.dp else 4.dp,
                         shadowElevation = if (isGlass) 0.dp else 8.dp,
                         modifier = Modifier
+                            .weight(1f, fill = false)
+                            .widthIn(max = PillInset * 2 + PillSlotMaxWidth * items.size)
+                            .fillMaxWidth()
                             .height(FloatingBarHeight)
                             .then(
                                 if (isGlass) {
@@ -230,99 +243,121 @@ fun <T> ExpressiveFloatingBar(
                                 }
                             ),
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .fillMaxSize()
+                                .padding(horizontal = PillInset),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            items.forEach { item ->
-                                val isSelected = item.id == selectedItem
-                                val interactionSource = remember { MutableInteractionSource() }
-                                val isPressed by interactionSource.collectIsPressedAsState()
+                            val slots = remember { mutableStateMapOf<Int, IntRange>() }
+                            val selectedIndex = items.indexOfFirst { it.id == selectedItem }
+                            val selectedSpan = slots[selectedIndex]
 
-                                val scale by animateFloatAsState(
-                                    targetValue = if (isPressed) 0.94f else 1f,
+                            if (selectedSpan != null) {
+                                val indicatorLeft by animateIntAsState(
+                                    targetValue = selectedSpan.first,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium,
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
                                     ),
-                                    label = "navItemScale",
+                                    label = "pillIndicatorLeft",
                                 )
-                                val bgColor by animateColorAsState(
-                                    targetValue = if (isSelected) {
-                                        if (isGlass) glassSelectedContainer
-                                        else MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "navItemBg",
+                                val indicatorWidth by animateIntAsState(
+                                    targetValue = selectedSpan.last + 1 - selectedSpan.first,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                    label = "pillIndicatorWidth",
                                 )
-                                val contentColor by animateColorAsState(
-                                    targetValue = if (isSelected) {
-                                        if (isGlass) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "navItemFg",
-                                )
-
-                                Row(
+                                val density = LocalDensity.current
+                                val indicatorColor = if (isGlass) {
+                                    glassSelectedContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxHeight()
-                                        .graphicsLayer {
-                                            scaleX = scale
-                                            scaleY = scale
-                                        }
-                                        .clip(CircleShape)
-                                        .background(bgColor)
+                                        .align(AbsoluteAlignment.CenterLeft)
+                                        .absoluteOffset { IntOffset(indicatorLeft, 0) }
+                                        .width(with(density) { indicatorWidth.toDp() })
+                                        .height(PillActionHeight)
+                                        .background(indicatorColor, CircleShape)
                                         .then(
-                                            if (isGlass && isSelected) {
+                                            if (isGlass) {
                                                 Modifier.border(1.dp, glassSelectedBorder, CircleShape)
                                             } else {
                                                 Modifier
                                             }
-                                        )
-                                        .clickable(
-                                            interactionSource = interactionSource,
-                                            indication = ripple(bounded = true),
-                                            onClick = { onItemSelected(item.id) },
-                                        )
-                                        .padding(horizontal = if (isSelected) 16.dp else 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AnimatedVisibility(
-                                        visible = isSelected,
-                                        enter = expandHorizontally(
-                                            animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            )
-                                        ) + fadeIn(),
-                                        exit = shrinkHorizontally() + fadeOut(),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = item.selectedIcon,
-                                                contentDescription = null,
-                                                tint = contentColor,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                        }
-                                    }
-                                    Text(
-                                        text = item.label,
-                                        color = contentColor,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        ),
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                items.forEachIndexed { index, item ->
+                                    val isSelected = item.id == selectedItem
+                                    val interactionSource = remember { MutableInteractionSource() }
+                                    val isPressed by interactionSource.collectIsPressedAsState()
+
+                                    val scale by animateFloatAsState(
+                                        targetValue = if (isPressed) 0.94f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                        label = "navItemScale",
                                     )
+                                    val contentColor by animateColorAsState(
+                                        targetValue = if (isSelected) {
+                                            if (isGlass) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        label = "navItemFg",
+                                    )
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(PillActionHeight)
+                                            .onPlaced { coordinates ->
+                                                val left = coordinates.positionInParent().x.roundToInt()
+                                                slots[index] = left until left + coordinates.size.width
+                                            }
+                                            .graphicsLayer {
+                                                scaleX = scale
+                                                scaleY = scale
+                                            }
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = interactionSource,
+                                                indication = ripple(bounded = true),
+                                                onClick = { onItemSelected(item.id) },
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = null,
+                                            tint = contentColor,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Text(
+                                            text = item.label,
+                                            color = contentColor,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
