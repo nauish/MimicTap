@@ -1,6 +1,10 @@
 package dev.mimictap.app.nci
 
 import android.content.Context
+import dev.mimictap.app.ui.theme.GLASS_BLUR_DEFAULT
+import dev.mimictap.app.ui.theme.GLASS_BLUR_MAX
+import dev.mimictap.app.ui.theme.GlassStyle
+import dev.mimictap.app.ui.theme.toGlassBlur
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -149,16 +153,48 @@ class NciSnapshotStore(context: Context) {
         prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
     }
 
-    fun isLiquidGlassEnabled(): Boolean = prefs.getBoolean(KEY_LIQUID_GLASS, true)
+    fun isLiquidGlassEnabled(): Boolean = getGlassStyle() != GlassStyle.SOLID
 
     fun setLiquidGlassEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_LIQUID_GLASS, enabled).apply()
+        setGlassStyle(if (enabled) GlassStyle.LIQUID else GlassStyle.SOLID)
+    }
+
+    fun getGlassStyle(): GlassStyle {
+        val stored = prefs.getString(KEY_GLASS_STYLE, null)
+        GlassStyle.fromStorage(stored)?.let { return it }
+        // Migrate legacy boolean toggle seamlessly
+        return if (prefs.getBoolean(KEY_LIQUID_GLASS, true)) {
+            GlassStyle.LIQUID
+        } else {
+            GlassStyle.SOLID
+        }
+    }
+
+    fun setGlassStyle(style: GlassStyle) {
+        prefs.edit()
+            .putString(KEY_GLASS_STYLE, style.name)
+            .putBoolean(KEY_LIQUID_GLASS, style != GlassStyle.SOLID)
+            .apply()
+    }
+
+    fun getGlassBlur(): Int = prefs.getInt(KEY_GLASS_BLUR, GLASS_BLUR_DEFAULT)
+        .coerceIn(0, GLASS_BLUR_MAX)
+
+    fun setGlassBlur(blur: Int) {
+        prefs.edit().putInt(KEY_GLASS_BLUR, blur.toFloat().toGlassBlur()).apply()
     }
 
     fun isReapplyOnBootEnabled(): Boolean = prefs.getBoolean(KEY_REAPPLY_ON_BOOT, false)
 
     fun setReapplyOnBootEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_REAPPLY_ON_BOOT, enabled).apply()
+    }
+
+    fun isForegroundPassiveOnlyEnabled(): Boolean =
+        prefs.getBoolean(KEY_FOREGROUND_PASSIVE_ONLY, false)
+
+    fun setForegroundPassiveOnlyEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FOREGROUND_PASSIVE_ONLY, enabled).apply()
     }
 
     /**
@@ -202,7 +238,10 @@ class NciSnapshotStore(context: Context) {
         private const val KEY_BACKEND_MODE = "backend_mode"
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_LIQUID_GLASS = "liquid_glass_enabled"
+        private const val KEY_GLASS_STYLE = "glass_style"
+        private const val KEY_GLASS_BLUR = "glass_blur"
         private const val KEY_REAPPLY_ON_BOOT = "reapply_on_boot"
+        private const val KEY_FOREGROUND_PASSIVE_ONLY = "foreground_passive_only"
         private const val KEY_RESUME_CARD_ID = "resume_card_id"
         private const val KEY_TYPE_F_ORIGINALS = "type_f_originals_v1"
         private const val KEY_TYPE_F_MUTED = "type_f_muted"

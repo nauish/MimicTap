@@ -139,6 +139,14 @@
     <string name="settings_dark_off">永遠關閉</string>
     <string name="settings_liquid_glass">液態玻璃外觀</string>
     <string name="settings_liquid_glass_desc">浮動導覽列與標題列啟用即時模糊透視與光澤邊框。</string>
+    <string name="settings_glass_style">玻璃樣式</string>
+    <string name="settings_glass_solid">純色</string>
+    <string name="settings_glass_solid_desc">隱藏標題列、導覽列與面板下方的捲動內容。</string>
+    <string name="settings_glass_frosted">毛玻璃</string>
+    <string name="settings_glass_frosted_desc">模糊標題列、導覽列與面板下方的捲動內容。</string>
+    <string name="settings_glass_liquid">液態玻璃</string>
+    <string name="settings_glass_liquid_desc">如透鏡般折射標題列、導覽列與面板下方的捲動內容。</string>
+    <string name="settings_glass_blur">模糊強度</string>
     <string name="settings_auto_restore">自動還原預設 UID</string>
     <string name="settings_auto_restore_desc">啟用卡片後於指定秒數自動還原隨機 UID，避免影響 Google Pay 與 FeliCa。</string>
     <string name="settings_off">關閉</string>
@@ -197,4 +205,23 @@
     <string name="nci_snapshot_status_error">快照讀取回傳異常：%1$s</string>
     <string name="nci_snapshot_incomplete">原始 NFC 設定快照不完整（僅取得：%1$s）</string>
     <string name="nci_snapshot_external_uid">目前為外部固定 UID（%1$s），請先重設預設或開關一次 NFC 再切換。</string>
+
+    <!-- Foreground Passive-Only Mode & Live RF Alignment Radar -->
+    <string name="settings_fg_passive_only">前景純被動模式</string>
+    <string name="settings_fg_passive_only_desc">開啟 MimicTap 時暫停主動讀卡輪詢，僅保留 Type-A 被動模擬以減少與讀卡機電波干擾（零背景耗電）</string>
+    <string name="section_rf_radar">即時天線對位／場強儀（ST54L）</string>
+    <string name="rf_radar_desc">僅在手動啟動且停留本頁時監聽 ST54L 即時外部場強（等級 1–7）與防碰撞結果（0x0c 成功 / 0x40 中止），離開即自動停止、零背景耗電。</string>
+    <string name="rf_radar_start">啟動即時對位儀</string>
+    <string name="rf_radar_stop">停止監測</string>
+    <string name="rf_radar_reset">歸零</string>
+    <string name="rf_radar_waiting">請將手機靠近讀卡機以量測即時場強…</string>
+    <string name="rf_radar_zone_weak">等級 %1$d • 訊號偏弱 — 請稍微靠近一點</string>
+    <string name="rf_radar_zone_sweet">等級 %1$d • 最佳距離（甜蜜區 1–2 cm）</string>
+    <string name="rf_radar_zone_saturated">等級 %1$d • 貼太緊（RF 過飽和）— 請拿遠 1–2 cm</string>
+    <string name="rf_radar_outcome_ok">0x0c • 防碰撞選卡成功（讀卡機已讀到 UID）</string>
+    <string name="rf_radar_outcome_abort_sdd">0x40 • 收到 93 20 後中止</string>
+    <string name="rf_radar_outcome_abort_early">0x40 • 回覆 ATQA 後即中止</string>
+    <string name="rf_radar_outcome_field">偵測到外部磁場</string>
+    <string name="rf_radar_stats">成功 (0x0c)：%1$d  •  中止 (0x40)：%2$d  •  成功率：%3$d%%</string>
+    <string name="rf_radar_unavailable">需授予 WRITE_SECURE_SETTINGS 權限且裝置支援 NfcVendorNciCallback。</string>
 </resources>

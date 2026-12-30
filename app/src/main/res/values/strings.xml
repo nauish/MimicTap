@@ -139,6 +139,14 @@
     <string name="settings_dark_off">Always Off</string>
     <string name="settings_liquid_glass">Liquid Glass</string>
     <string name="settings_liquid_glass_desc">Real-time blurred translucent bars and specular glass borders.</string>
+    <string name="settings_glass_style">Glass Style</string>
+    <string name="settings_glass_solid">Solid</string>
+    <string name="settings_glass_solid_desc">Hides what scrolls under headers, bars and panels.</string>
+    <string name="settings_glass_frosted">Frosted</string>
+    <string name="settings_glass_frosted_desc">Blurs what scrolls under headers, bars and panels.</string>
+    <string name="settings_glass_liquid">Liquid</string>
+    <string name="settings_glass_liquid_desc">Bends what scrolls under headers, bars and panels like a lens.</string>
+    <string name="settings_glass_blur">Blur Strength</string>
     <string name="settings_auto_restore">Auto-Restore Default UID</string>
     <string name="settings_auto_restore_desc">Automatically restores random UID after activating a card so Google Pay and FeliCa stay intact.</string>
     <string name="settings_off">Off</string>
@@ -197,4 +205,23 @@
     <string name="nci_snapshot_status_error">Snapshot CORE_GET_CONFIG returned %1$s</string>
     <string name="nci_snapshot_incomplete">Incomplete NFCC snapshot (got: %1$s)</string>
     <string name="nci_snapshot_external_uid">NFCC is currently on an external static UID (%1$s). Reset default or toggle NFC off/on first.</string>
+
+    <!-- Foreground Passive-Only Mode & Live RF Alignment Radar -->
+    <string name="settings_fg_passive_only">Foreground Passive-Only Mode</string>
+    <string name="settings_fg_passive_only_desc">Silence active NFC polling while MimicTap is open and keep Type-A passive listen only to reduce reader interference (zero background battery impact)</string>
+    <string name="section_rf_radar">RF Antenna Alignment Radar (ST54L)</string>
+    <string name="rf_radar_desc">Monitors real-time external RF field strength (Level 1–7) and ST54L anticollision outcomes (0x0c vs 0x40) only while active here. Zero background drain.</string>
+    <string name="rf_radar_start">Start Live Radar</string>
+    <string name="rf_radar_stop">Stop Radar</string>
+    <string name="rf_radar_reset">Reset</string>
+    <string name="rf_radar_waiting">Tap near a reader to measure field level…</string>
+    <string name="rf_radar_zone_weak">Level %1$d • Too weak — move slightly closer</string>
+    <string name="rf_radar_zone_sweet">Level %1$d • Sweet spot (1–2 cm) — optimal coupling</string>
+    <string name="rf_radar_zone_saturated">Level %1$d • Over-saturated — pull back 1–2 cm</string>
+    <string name="rf_radar_outcome_ok">0x0c • Selected (UID read OK)</string>
+    <string name="rf_radar_outcome_abort_sdd">0x40 • Aborted after 93 20 (SDD_REQ)</string>
+    <string name="rf_radar_outcome_abort_early">0x40 • Aborted right after ATQA</string>
+    <string name="rf_radar_outcome_field">Field detected</string>
+    <string name="rf_radar_stats">Success (0x0c): %1$d  •  Abort (0x40): %2$d  •  Rate: %3$d%%</string>
+    <string name="rf_radar_unavailable">Requires WRITE_SECURE_SETTINGS and NfcVendorNciCallback.</string>
 </resources>

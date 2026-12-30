@@ -203,6 +203,21 @@ object NciConfigBuilder {
     }
 
     /**
+     * Resolves whether restore should try the Android NFC OEM API first.
+     * Always honors [lastActiveBackend] when known so switching [backendMode] while a card
+     * is active still cleanly disables OEM emulation (or restores Raw NCI) before switching.
+     */
+    fun shouldTryOemFirstForRestore(
+        backendMode: Int,
+        lastActiveBackend: Int,
+        caps: NfcApiCapabilities,
+    ): Boolean = when (lastActiveBackend) {
+        2 -> caps.hasOemEmulateTypeATag
+        1 -> false
+        else -> shouldTryOemFirst(backendMode, caps)
+    }
+
+    /**
      * Whether a failed OEM API attempt may automatically fall back to Raw NCI.
      */
     fun shouldFallbackToRawNci(backendMode: Int, caps: NfcApiCapabilities): Boolean =
@@ -647,6 +662,13 @@ class NciEngine(
                 // Auto mode: OEM API was rejected or failed; fall through to standard Raw NCI.
             }
 
+            // If an OEM API emulation session is still active (e.g. user switched backend to Raw NCI
+            // while a card was active), cleanly disable it before snapshotting or writing Raw NCI.
+            if (snapshotStore.getLastActiveBackend() == 2 && caps.hasOemEmulateTypeATag) {
+                runCatching { NfcReflector.emulateOemTypeATag(adapter, null) }
+                snapshotStore.setLastActiveBackend(0)
+            }
+
             // Single reusable NCI session for snapshot + set + Type-F + verify + optional reapply.
             transport.withSession(adapter) { session ->
                 // 1. Ensure original NFCC snapshot is saved synchronously before any write.
@@ -741,15 +763,7 @@ class NciEngine(
             val caps = NfcReflector.inspectCapabilities(adapter)
             val backendMode = snapshotStore.getBackendMode()
             val lastBackend = snapshotStore.getLastActiveBackend()
-            val tryOemFirst = when (backendMode) {
-                2 -> caps.hasOemEmulateTypeATag
-                1 -> false
-                else -> when (lastBackend) {
-                    1 -> false // Active UID was applied via Raw NCI fallback; restore via Raw NCI.
-                    2 -> caps.hasOemEmulateTypeATag
-                    else -> caps.hasOemEmulateTypeATag
-                }
-            }
+            val tryOemFirst = NciConfigBuilder.shouldTryOemFirstForRestore(backendMode, lastBackend, caps)
             if (tryOemFirst) {
                 val oemResult = runCatching {
                     NfcReflector.emulateOemTypeATag(adapter, null)
@@ -771,7 +785,8 @@ class NciEngine(
                     snapshotStore.setResumeCardId(null)
                     NciOperationResult.Success(appContext.getString(R.string.nci_oem_restored))
                 }
-                if (oemResult.isSuccess || !NciConfigBuilder.shouldFallbackToRawNci(backendMode, caps)) {
+                val allowRawFallback = caps.supportsRawNci && backendMode != 2
+                if (oemResult.isSuccess || !allowRawFallback) {
                     return@withContext oemResult.getOrElse { err ->
                         NciOperationResult.Failure(
                             appContext.getString(R.string.nci_oem_restore_failed, err.message ?: err.javaClass.simpleName)

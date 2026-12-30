@@ -112,10 +112,18 @@ class NciConfigBuilderTest {
     }
 
     @Test
-    fun oemTypeAProfile_selectsGoogleVsNonGoogleProfile() {
+    fun oemTypeAProfile_prefersStandardAtqaWithCtsFallbackOnNonGoogle() {
         assertEquals(OemTypeAProfile.GOOGLE_T4T, OemTypeAProfile.forManufacturer("Google"))
         assertEquals(OemTypeAProfile.GOOGLE_T4T, OemTypeAProfile.forManufacturer("google"))
-        assertEquals(OemTypeAProfile.CTS_TYPE_4A, OemTypeAProfile.forManufacturer("Xiaomi"))
+        assertEquals(OemTypeAProfile.GOOGLE_T4T, OemTypeAProfile.forManufacturer("Xiaomi"))
+        assertEquals(
+            listOf(OemTypeAProfile.GOOGLE_T4T),
+            OemTypeAProfile.candidatesForManufacturer("Google"),
+        )
+        assertEquals(
+            listOf(OemTypeAProfile.GOOGLE_T4T, OemTypeAProfile.CTS_TYPE_4A),
+            OemTypeAProfile.candidatesForManufacturer("Xiaomi"),
+        )
         assertEquals(0x04.toByte(), OemTypeAProfile.GOOGLE_T4T.laBitFrameSdd)
         assertEquals(0x00.toByte(), OemTypeAProfile.GOOGLE_T4T.laPlatformConfig)
         assertEquals(0x06.toByte(), OemTypeAProfile.CTS_TYPE_4A.laBitFrameSdd)
@@ -144,6 +152,12 @@ class NciConfigBuilderTest {
         // Forced OEM API (2): tries OEM API and does not silently fall back
         assertTrue(NciConfigBuilder.shouldTryOemFirst(2, bothCaps))
         assertFalse(NciConfigBuilder.shouldFallbackToRawNci(2, bothCaps))
+
+        // Restore respects lastActiveBackend even after user changes backendMode
+        assertTrue(NciConfigBuilder.shouldTryOemFirstForRestore(backendMode = 1, lastActiveBackend = 2, caps = bothCaps))
+        assertFalse(NciConfigBuilder.shouldTryOemFirstForRestore(backendMode = 2, lastActiveBackend = 1, caps = bothCaps))
+        assertTrue(NciConfigBuilder.shouldTryOemFirstForRestore(backendMode = 0, lastActiveBackend = 0, caps = bothCaps))
+        assertFalse(NciConfigBuilder.shouldTryOemFirstForRestore(backendMode = 1, lastActiveBackend = 0, caps = bothCaps))
     }
 
     @Test

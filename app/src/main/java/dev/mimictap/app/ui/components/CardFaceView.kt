@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import dev.mimictap.app.R
 import dev.mimictap.app.model.CardFaceStyle
 import dev.mimictap.app.ui.theme.GlassTokens
-import dev.mimictap.app.ui.theme.LocalLiquidGlass
+import dev.mimictap.app.ui.theme.isGlassEnabled
 import java.io.File
 
 @Composable
@@ -98,7 +98,7 @@ fun CardFaceView(
         label = "cardHeight",
     )
     val shape = RoundedCornerShape(24.dp)
-    val isGlass = LocalLiquidGlass.current
+    val isGlass = isGlassEnabled()
 
     Box(
         modifier = modifier

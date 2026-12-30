@@ -14,7 +14,8 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun MimicTapTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    liquidGlass: Boolean = false,
+    glassStyle: GlassStyle = GlassStyle.LIQUID,
+    glassBlur: Int = GLASS_BLUR_DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -25,7 +26,8 @@ fun MimicTapTheme(
     }
 
     CompositionLocalProvider(
-        LocalLiquidGlass provides liquidGlass,
+        LocalGlassStyle provides glassStyle,
+        LocalGlassBlur provides glassBlur.toFloat().toGlassBlur(),
         LocalIsDarkTheme provides darkTheme,
     ) {
         MaterialExpressiveTheme(

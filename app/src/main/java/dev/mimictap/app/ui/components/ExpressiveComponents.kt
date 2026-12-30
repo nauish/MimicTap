@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -42,25 +43,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BlurOff
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import dev.mimictap.app.R
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,10 +90,20 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.mimictap.app.ui.theme.GLASS_BLUR_MAX
+import dev.mimictap.app.ui.theme.GlassBackdrop
+import dev.mimictap.app.ui.theme.GlassDensity
+import dev.mimictap.app.ui.theme.GlassStyle
 import dev.mimictap.app.ui.theme.GlassTokens
-import dev.mimictap.app.ui.theme.LocalLiquidGlass
+import dev.mimictap.app.ui.theme.LocalGlassBackdrop
+import dev.mimictap.app.ui.theme.backdropSource
 import dev.mimictap.app.ui.theme.glassFill
 import dev.mimictap.app.ui.theme.glassRimBorder
+import dev.mimictap.app.ui.theme.isGlassEnabled
+import dev.mimictap.app.ui.theme.isLiquidGlass
+import dev.mimictap.app.ui.theme.rememberGlassBackdrop
+import dev.mimictap.app.ui.theme.rememberGlassPress
+import dev.mimictap.app.ui.theme.toGlassBlur
 import kotlin.math.roundToInt
 
 data class FloatingNavItem<T>(
@@ -93,6 +115,7 @@ data class FloatingNavItem<T>(
 
 private val FloatingBarHeight = 64.dp
 private val PillActionHeight = 52.dp
+private val LensGrowth = 24.dp
 private val PillInset = 6.dp
 private val PillSlotMaxWidth = 88.dp
 
@@ -116,7 +139,7 @@ fun <T> ExpressiveFloatingBar(
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isGlass = LocalLiquidGlass.current
+    val isGlass = isGlassEnabled()
     val glassBarTint = GlassTokens.floatingBarTint()
     val glassSelectedContainer = GlassTokens.selectedPillContainer()
     val glassSelectedBorder = GlassTokens.selectedPillBorder()
@@ -219,147 +242,171 @@ fun <T> ExpressiveFloatingBar(
                     )
                 }
             } else {
+                val selectedIndex = items.indexOfFirst { it.id == selectedItem }
+                val drag = rememberIndicatorDrag(selectedIndex)
+                val liquid = isLiquidGlass()
+                // Records the bar with its tabs on it so the lifted drag lens refracts the tabs directly.
+                val barBackdrop = rememberGlassBackdrop(behind = LocalGlassBackdrop.current)
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = if (isGlass) 0.dp else 4.dp,
-                        shadowElevation = if (isGlass) 0.dp else 8.dp,
+                    Box(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .widthIn(max = PillInset * 2 + PillSlotMaxWidth * items.size)
                             .fillMaxWidth()
-                            .height(FloatingBarHeight)
-                            .then(
-                                if (isGlass) {
-                                    Modifier
-                                        .glassFill(glassBarTint, CircleShape)
-                                        .glassRimBorder(CircleShape)
-                                } else {
-                                    Modifier
-                                }
-                            ),
+                            .height(FloatingBarHeight),
                     ) {
-                        Box(
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = if (isGlass) 0.dp else 4.dp,
+                            shadowElevation = if (isGlass) 0.dp else 8.dp,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = PillInset),
-                            contentAlignment = Alignment.Center,
+                                .then(if (liquid) Modifier.backdropSource(barBackdrop) else Modifier)
+                                .then(
+                                    if (isGlass) {
+                                        Modifier
+                                            .glassFill(glassBarTint, CircleShape)
+                                            .glassRimBorder(CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                         ) {
-                            val slots = remember { mutableStateMapOf<Int, IntRange>() }
-                            val selectedIndex = items.indexOfFirst { it.id == selectedItem }
-                            val selectedSpan = slots[selectedIndex]
-
-                            if (selectedSpan != null) {
-                                val indicatorLeft by animateIntAsState(
-                                    targetValue = selectedSpan.first,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                    label = "pillIndicatorLeft",
-                                )
-                                val indicatorWidth by animateIntAsState(
-                                    targetValue = selectedSpan.last + 1 - selectedSpan.first,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                    label = "pillIndicatorWidth",
-                                )
-                                val density = LocalDensity.current
-                                val indicatorColor = if (isGlass) {
-                                    glassSelectedContainer
-                                } else {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(AbsoluteAlignment.CenterLeft)
-                                        .absoluteOffset { IntOffset(indicatorLeft, 0) }
-                                        .width(with(density) { indicatorWidth.toDp() })
-                                        .height(PillActionHeight)
-                                        .background(indicatorColor, CircleShape)
-                                        .then(
-                                            if (isGlass) {
-                                                Modifier.border(1.dp, glassSelectedBorder, CircleShape)
-                                            } else {
-                                                Modifier
-                                            }
-                                        ),
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = PillInset),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                items.forEachIndexed { index, item ->
-                                    val isSelected = item.id == selectedItem
-                                    val interactionSource = remember { MutableInteractionSource() }
-                                    val isPressed by interactionSource.collectIsPressedAsState()
-
-                                    val scale by animateFloatAsState(
-                                        targetValue = if (isPressed) 0.94f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium,
-                                        ),
-                                        label = "navItemScale",
-                                    )
-                                    val contentColor by animateColorAsState(
-                                        targetValue = if (isSelected) {
-                                            if (isGlass) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                        label = "navItemFg",
-                                    )
-
-                                    Column(
+                                val motion = drag.motion(selectedIndex)
+                                if (motion != null) {
+                                    val density = LocalDensity.current
+                                    val indicatorColor = if (isGlass) {
+                                        glassSelectedContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    }
+                                    Box(
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .align(AbsoluteAlignment.CenterLeft)
+                                            .absoluteOffset { IntOffset(motion.left, 0) }
+                                            .width(with(density) { motion.width.toDp() })
                                             .height(PillActionHeight)
-                                            .onPlaced { coordinates ->
-                                                val left = coordinates.positionInParent().x.roundToInt()
-                                                slots[index] = left until left + coordinates.size.width
-                                            }
-                                            .graphicsLayer {
-                                                scaleX = scale
-                                                scaleY = scale
-                                            }
-                                            .clip(CircleShape)
-                                            .clickable(
-                                                interactionSource = interactionSource,
-                                                indication = ripple(bounded = true),
-                                                onClick = { onItemSelected(item.id) },
+                                            .then(
+                                                if (liquid) {
+                                                    Modifier
+                                                        .graphicsLayer { alpha = 1f - lensAlpha(motion.lift) }
+                                                        .glassFill(
+                                                            glass = indicatorColor,
+                                                            shape = CircleShape,
+                                                            density = GlassDensity.ACCENT,
+                                                            litEdge = true,
+                                                        )
+                                                } else {
+                                                    Modifier
+                                                        .background(indicatorColor, CircleShape)
+                                                        .then(
+                                                            if (isGlass) {
+                                                                Modifier.border(1.dp, glassSelectedBorder, CircleShape)
+                                                            } else {
+                                                                Modifier
+                                                            }
+                                                        )
+                                                }
                                             ),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = null,
-                                            tint = contentColor,
-                                            modifier = Modifier.size(22.dp),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    items.forEachIndexed { index, item ->
+                                        val isSelected = item.id == selectedItem
+                                        val interactionSource = remember { MutableInteractionSource() }
+                                        val isPressed by interactionSource.collectIsPressedAsState()
+
+                                        val scale by animateFloatAsState(
+                                            targetValue = if (isPressed) 0.94f else 1f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                            label = "navItemScale",
                                         )
-                                        Text(
-                                            text = item.label,
-                                            color = contentColor,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 4.dp),
+                                        val contentColor by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                if (isGlass) MaterialTheme.colorScheme.onPrimaryContainer
+                                                else MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else if (liquid) {
+                                                // Clear glass takes the brightness beneath it, where muted text is lost.
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            label = "navItemFg",
                                         )
+
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(PillActionHeight)
+                                                .onPlaced { coordinates ->
+                                                    val left = coordinates.positionInParent().x.roundToInt()
+                                                    drag.slots[index] = left until left + coordinates.size.width
+                                                }
+                                                .drawsIndicator(drag, index) { targetIndex ->
+                                                    items.getOrNull(targetIndex)?.let { onItemSelected(it.id) }
+                                                }
+                                                .graphicsLayer {
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                }
+                                                .clip(CircleShape)
+                                                .clickable(
+                                                    interactionSource = interactionSource,
+                                                    indication = ripple(bounded = true),
+                                                    onClick = { onItemSelected(item.id) },
+                                                ),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = null,
+                                                tint = contentColor,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Text(
+                                                text = item.label,
+                                                color = contentColor,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 4.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+
+                        // Drawn beside the bar rather than inside it so the bar never clips the lifted lens.
+                        if (liquid) {
+                            IndicatorLens(
+                                drag = drag,
+                                selected = selectedIndex,
+                                bar = barBackdrop,
+                                tint = glassBarTint,
+                                modifier = Modifier.align(AbsoluteAlignment.CenterLeft),
+                            )
                         }
                     }
 
@@ -395,8 +442,9 @@ private fun DetachedCircleButton(
         label = "circleBtnScale",
     )
 
-    val isGlass = LocalLiquidGlass.current
+    val isGlass = isGlassEnabled()
     val glassTint = GlassTokens.floatingBarTint()
+    val glassPress = rememberGlassPress(interactionSource)
 
     Surface(
         shape = CircleShape,
@@ -412,7 +460,7 @@ private fun DetachedCircleButton(
             .then(
                 if (isGlass) {
                     Modifier
-                        .glassFill(glassTint, CircleShape)
+                        .glassFill(glassTint, CircleShape, press = glassPress)
                         .glassRimBorder(CircleShape)
                 } else {
                     Modifier.clip(CircleShape)
@@ -488,7 +536,7 @@ fun SegmentedActionRow(
     onClick: () -> Unit,
 ) {
     val rowShape = position.toShape()
-    val isGlass = LocalLiquidGlass.current
+    val isGlass = isGlassEnabled()
     val glassBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
     SegmentedListItem(
         selected = false,
@@ -546,7 +594,7 @@ fun SegmentedSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val rowShape = position.toShape()
-    val isGlass = LocalLiquidGlass.current
+    val isGlass = isGlassEnabled()
     val glassBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
     SegmentedListItem(
         selected = false,
@@ -585,7 +633,7 @@ fun ExpressiveSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val isGlass = LocalLiquidGlass.current
+    val isGlass = isGlassEnabled()
     val glassTint = GlassTokens.floatingBarTint()
     val snackShape = RoundedCornerShape(24.dp)
 
@@ -615,7 +663,7 @@ fun ExpressiveSnackbarHost(
                 .then(
                     if (isGlass) {
                         Modifier
-                            .glassFill(glassTint, snackShape)
+                            .glassFill(glassTint, snackShape, density = GlassDensity.MESSAGE)
                             .glassRimBorder(snackShape)
                     } else {
                         Modifier
@@ -651,3 +699,169 @@ fun ExpressiveSnackbarHost(
         }
     }
 }
+
+/**
+ * Glass style selector row (Solid / Frosted / Liquid) styled to match MimicTap's segmented settings
+ * while mirroring Morphe Manager's GlassStyleSelector.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SegmentedGlassStyleRow(
+    styles: List<GlassStyle>,
+    selected: GlassStyle,
+    position: SegmentPosition,
+    onSelected: (GlassStyle) -> Unit,
+) {
+    val rowShape = position.toShape()
+    val isGlass = isGlassEnabled()
+    val glassBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
+
+    Surface(
+        shape = rowShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = glassBorder,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_glass_style),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            ) {
+                styles.forEachIndexed { index, style ->
+                    val icon = when (style) {
+                        GlassStyle.SOLID -> Icons.Default.BlurOff
+                        GlassStyle.FROSTED -> Icons.Default.BlurOn
+                        GlassStyle.LIQUID -> Icons.Default.WaterDrop
+                    }
+                    ToggleButton(
+                        checked = style == selected,
+                        onCheckedChange = { if (it) onSelected(style) },
+                        shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            styles.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(ToggleButtonDefaults.IconSize),
+                        )
+                        Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                        Text(
+                            text = stringResource(style.titleRes),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Text(
+                text = stringResource(selected.descriptionRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Liquid glass blur intensity slider row (0%..100%, step 5%), applied when the user releases the thumb.
+ */
+@Composable
+fun SegmentedBlurSliderRow(
+    blur: Int,
+    position: SegmentPosition,
+    onBlurPicked: (Int) -> Unit,
+) {
+    val rowShape = position.toShape()
+    val isGlass = isGlassEnabled()
+    val glassBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
+    var sliderValue by remember(blur) { mutableFloatStateOf(blur.toFloat()) }
+
+    Surface(
+        shape = rowShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = glassBorder,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_glass_blur),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "${sliderValue.toGlassBlur()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Slider(
+                value = sliderValue,
+                onValueChange = { sliderValue = it.toGlassBlur().toFloat() },
+                valueRange = 0f..GLASS_BLUR_MAX.toFloat(),
+                onValueChangeFinished = { onBlurPicked(sliderValue.toGlassBlur()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/**
+ * Lifted magnifying glass bubble drawn over [ExpressiveFloatingBar] while dragging a tab in
+ * Liquid Glass mode. Bends the tab icons and labels underneath along its curved rim.
+ */
+@Composable
+private fun IndicatorLens(
+    drag: IndicatorDrag,
+    selected: Int,
+    bar: GlassBackdrop,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val motion = drag.motion(selected) ?: return
+    if (motion.lift <= 0f) return
+    val growth = LensGrowth * motion.lift
+    val width = with(LocalDensity.current) { motion.width.toDp() }
+
+    Box(
+        modifier = modifier
+            .absoluteOffset { IntOffset(motion.left + (PillInset - growth / 2).roundToPx(), 0) }
+            .requiredSize(width = width + growth, height = PillActionHeight + growth)
+            .graphicsLayer { alpha = lensAlpha(motion.lift) }
+            .glassFill(
+                glass = tint,
+                shape = CircleShape,
+                backdrop = bar,
+                density = GlassDensity.LENS,
+                litEdge = true,
+            ),
+    )
+}
+
+/** The lens takes over from the resting indicator while both are still close to the same size. */
+private fun lensAlpha(lift: Float): Float = (lift * 4f).coerceIn(0f, 1f)

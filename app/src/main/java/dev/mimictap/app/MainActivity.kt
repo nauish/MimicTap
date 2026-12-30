@@ -27,10 +27,12 @@ class MainActivity : ComponentActivity() {
 
         val snapshotStore = NciSnapshotStore(applicationContext)
         val initialDarkMode = snapshotStore.getDarkModePreference()
-        val initialLiquidGlass = snapshotStore.isLiquidGlassEnabled()
+        val initialGlassStyle = snapshotStore.getGlassStyle()
+        val initialGlassBlur = snapshotStore.getGlassBlur()
         setContent {
             var darkModePref by remember { mutableIntStateOf(initialDarkMode) }
-            var liquidGlassEnabled by remember { mutableStateOf(initialLiquidGlass) }
+            var glassStyle by remember { mutableStateOf(initialGlassStyle) }
+            var glassBlur by remember { mutableIntStateOf(initialGlassBlur) }
             val useDarkTheme = when (darkModePref) {
                 1 -> true
                 2 -> false
@@ -38,15 +40,21 @@ class MainActivity : ComponentActivity() {
             }
             MimicTapTheme(
                 darkTheme = useDarkTheme,
-                liquidGlass = liquidGlassEnabled,
+                glassStyle = glassStyle,
+                glassBlur = glassBlur,
             ) {
                 MimicTapApp(
                     darkModePref = darkModePref,
                     onDarkModeChange = { darkModePref = it },
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    onLiquidGlassChange = {
-                        liquidGlassEnabled = it
-                        snapshotStore.setLiquidGlassEnabled(it)
+                    glassStyle = glassStyle,
+                    onGlassStyleChange = {
+                        glassStyle = it
+                        snapshotStore.setGlassStyle(it)
+                    },
+                    glassBlur = glassBlur,
+                    onGlassBlurChange = {
+                        glassBlur = it
+                        snapshotStore.setGlassBlur(it)
                     },
                     incomingBackupUri = incomingBackupUri,
                     onIncomingBackupHandled = { incomingBackupUri = null },

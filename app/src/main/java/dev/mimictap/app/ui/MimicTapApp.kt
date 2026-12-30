@@ -1,16 +1,22 @@
 package dev.mimictap.app.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.nfc.NfcAdapter
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,7 +91,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -106,8 +115,12 @@ import dev.mimictap.app.nci.NciConstants
 import dev.mimictap.app.nci.NciEngine
 import dev.mimictap.app.nci.NciOperationResult
 import dev.mimictap.app.nci.NfcReflector
+import dev.mimictap.app.nci.RfFieldZone
+import dev.mimictap.app.nci.RfPulseOutcome
 import dev.mimictap.app.nci.ShizukuHelper
 import dev.mimictap.app.nci.ShizukuStatus
+import dev.mimictap.app.nci.StRfPulseEvent
+import dev.mimictap.app.nci.StRfTraceParser
 import dev.mimictap.app.nci.UidValidationResult
 import dev.mimictap.app.nci.UidValidator
 import dev.mimictap.app.quick.CardTileService
@@ -119,17 +132,22 @@ import dev.mimictap.app.ui.components.ExpressiveSnackbarHost
 import dev.mimictap.app.ui.components.FloatingNavItem
 import dev.mimictap.app.ui.components.SegmentPosition
 import dev.mimictap.app.ui.components.SegmentedActionRow
+import dev.mimictap.app.ui.components.SegmentedBlurSliderRow
+import dev.mimictap.app.ui.components.SegmentedGlassStyleRow
 import dev.mimictap.app.ui.components.SegmentedSwitchRow
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import dev.mimictap.app.ui.dialogs.BackupRestoreDialog
 import dev.mimictap.app.ui.dialogs.ReorderCardsDialog
 import dev.mimictap.app.ui.dialogs.SettingsDialog
 import dev.mimictap.app.ui.editor.CardEditorDialog
+import dev.mimictap.app.ui.theme.GlassDensity
+import dev.mimictap.app.ui.theme.GlassStyle
 import dev.mimictap.app.ui.theme.GlassTokens
-import dev.mimictap.app.ui.theme.LocalBackdropHaze
-import dev.mimictap.app.ui.theme.LocalLiquidGlass
+import dev.mimictap.app.ui.theme.LocalGlassBackdrop
+import dev.mimictap.app.ui.theme.ScreenEdge
+import dev.mimictap.app.ui.theme.backdropSource
 import dev.mimictap.app.ui.theme.glassFill
+import dev.mimictap.app.ui.theme.isGlassEnabled
+import dev.mimictap.app.ui.theme.rememberGlassBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -144,8 +162,10 @@ private enum class MimicTab {
 fun MimicTapApp(
     darkModePref: Int,
     onDarkModeChange: (Int) -> Unit,
-    liquidGlassEnabled: Boolean,
-    onLiquidGlassChange: (Boolean) -> Unit,
+    glassStyle: GlassStyle,
+    onGlassStyleChange: (GlassStyle) -> Unit,
+    glassBlur: Int,
+    onGlassBlurChange: (Int) -> Unit,
     incomingBackupUri: Uri? = null,
     onIncomingBackupHandled: () -> Unit = {},
 ) {
@@ -169,6 +189,9 @@ fun MimicTapApp(
     var backendMode by remember { mutableIntStateOf(engine.snapshotStore.getBackendMode()) }
     var lastActiveBackend by remember { mutableIntStateOf(engine.snapshotStore.getLastActiveBackend()) }
     var reapplyOnBoot by remember { mutableStateOf(engine.snapshotStore.isReapplyOnBootEnabled()) }
+    var foregroundPassiveOnly by remember {
+        mutableStateOf(engine.snapshotStore.isForegroundPassiveOnlyEnabled())
+    }
     var appLockEnabled by remember { mutableStateOf(engine.snapshotStore.isAppLockEnabled()) }
     var isUnlocked by remember { mutableStateOf(!engine.snapshotStore.isAppLockEnabled()) }
     var countdownRemaining by remember { mutableIntStateOf(0) }
@@ -187,6 +210,57 @@ fun MimicTapApp(
     // Diagnostics tab state
     var isProbing by remember { mutableStateOf(false) }
     var probeReport by remember { mutableStateOf<DiagnosticProbeReport?>(null) }
+    var radarRunning by remember { mutableStateOf(false) }
+    var lastRadarEvent by remember { mutableStateOf<StRfPulseEvent?>(null) }
+    var radarSuccessCount by remember { mutableIntStateOf(0) }
+    var radarAbortCount by remember { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
+
+    // Feature #2: Foreground Passive-Only Mode (Android 15+ setDiscoveryTechnology)
+    // Silences the phone's active polling loop while MimicTap is in the foreground (unless the
+    // Card Editor is open and actively scanning a physical card via enableReaderMode).
+    DisposableEffect(foregroundPassiveOnly, editorVisible, lifecycleOwner) {
+        val activity = context.findActivity()
+        val adapter = engine.transport.getAdapter()
+        val shouldApply = foregroundPassiveOnly && !editorVisible && activity != null && adapter != null
+
+        fun applyPassiveOnly() {
+            if (activity != null && adapter != null && adapter.isEnabled) {
+                runCatching {
+                    adapter.setDiscoveryTechnology(
+                        activity,
+                        NfcAdapter.FLAG_READER_DISABLE,
+                        NfcAdapter.FLAG_LISTEN_NFC_PASSIVE_A,
+                    )
+                }
+            }
+        }
+
+        fun resetDiscovery() {
+            if (activity != null && adapter != null) {
+                runCatching { adapter.resetDiscoveryTechnology(activity) }
+            }
+        }
+
+        if (shouldApply && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            applyPassiveOnly()
+        } else {
+            resetDiscovery()
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> if (shouldApply) applyPassiveOnly()
+                Lifecycle.Event.ON_PAUSE -> resetDiscovery()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            resetDiscovery()
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -503,8 +577,8 @@ fun MimicTapApp(
         ),
     )
 
-    val isGlass = LocalLiquidGlass.current
-    val hazeState = rememberHazeState()
+    val isGlass = isGlassEnabled()
+    val glassBackdrop = rememberGlassBackdrop()
     val cardsListState = rememberLazyListState()
     val diagListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
@@ -518,7 +592,7 @@ fun MimicTapApp(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            CompositionLocalProvider(LocalBackdropHaze provides hazeState) {
+            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
                 val headerTint = GlassTokens.headerBandTint()
                 Box(modifier = Modifier.fillMaxWidth()) {
                     if (isGlass) {
@@ -533,7 +607,13 @@ fun MimicTapApp(
                                     }
                                     alpha = scrolled
                                 }
-                                .glassFill(headerTint, RectangleShape, haze = hazeState),
+                                .glassFill(
+                                    glass = headerTint,
+                                    shape = RectangleShape,
+                                    backdrop = glassBackdrop,
+                                    density = GlassDensity.PANEL,
+                                    docked = ScreenEdge.TOP,
+                                ),
                         )
                     }
                     TopAppBar(
@@ -593,7 +673,7 @@ fun MimicTapApp(
             }
         },
         bottomBar = {
-            CompositionLocalProvider(LocalBackdropHaze provides hazeState) {
+            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
                 ExpressiveFloatingBar(
                     items = navItems,
                     selectedItem = selectedTab,
@@ -623,7 +703,7 @@ fun MimicTapApp(
             }
         },
         snackbarHost = {
-            CompositionLocalProvider(LocalBackdropHaze provides hazeState) {
+            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
                 ExpressiveSnackbarHost(hostState = snackbarHostState)
             }
         },
@@ -633,7 +713,7 @@ fun MimicTapApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState),
+                .backdropSource(glassBackdrop),
         ) {
         when (selectedTab) {
             MimicTab.CARDS -> {
@@ -841,6 +921,41 @@ fun MimicTapApp(
 
             MimicTab.DIAGNOSTICS -> {
                 val diagBorder = if (isGlass) BorderStroke(1.dp, GlassTokens.listRowBorderColor()) else null
+                val radarCanRun = hasSecurePerm && caps.hasVendorNciCallback && engine.transport.getAdapter()?.isEnabled == true
+                DisposableEffect(radarRunning, radarCanRun) {
+                    val adapter = engine.transport.getAdapter()
+                    val handle = if (radarRunning && radarCanRun && adapter != null) {
+                        runCatching {
+                            NfcReflector.registerVendorNciCallback(
+                                adapter = adapter,
+                                executor = ContextCompat.getMainExecutor(context),
+                                onResponse = { _, _, _ -> },
+                                onNotification = { gid, oid, payload ->
+                                    val evt = StRfTraceParser.parseNotification(gid, oid, payload)
+                                        ?: return@registerVendorNciCallback
+                                    lastRadarEvent = evt
+                                    when (evt.outcome) {
+                                        RfPulseOutcome.SUCCESS_SELECTED -> {
+                                            radarSuccessCount++
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                        RfPulseOutcome.ABORTED_AFTER_SDD,
+                                        RfPulseOutcome.ABORTED_EARLY -> {
+                                            radarAbortCount++
+                                        }
+                                        RfPulseOutcome.FIELD_ONLY -> Unit
+                                    }
+                                },
+                            )
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    onDispose {
+                        runCatching { handle?.close() }
+                    }
+                }
+
                 LazyColumn(
                     state = diagListState,
                     modifier = Modifier.fillMaxSize(),
@@ -874,6 +989,143 @@ fun MimicTapApp(
                                         StatusChip("sendVendorNci", caps.hasSendVendorNciMessage)
                                         StatusChip("NciCallback", caps.hasVendorNciCallback)
                                         StatusChip("OEM emulateA", caps.hasOemEmulateTypeATag)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        ExpressiveSectionGroup(title = stringResource(R.string.section_rf_radar)) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = diagBorder,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.rf_radar_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (!radarCanRun) {
+                                        Text(
+                                            text = stringResource(R.string.rf_radar_unavailable),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            enabled = radarCanRun,
+                                            onClick = { radarRunning = !radarRunning },
+                                        ) {
+                                            Text(
+                                                stringResource(
+                                                    if (radarRunning) R.string.rf_radar_stop else R.string.rf_radar_start
+                                                )
+                                            )
+                                        }
+                                        if (radarSuccessCount > 0 || radarAbortCount > 0 || lastRadarEvent != null) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    lastRadarEvent = null
+                                                    radarSuccessCount = 0
+                                                    radarAbortCount = 0
+                                                },
+                                            ) {
+                                                Text(stringResource(R.string.rf_radar_reset))
+                                            }
+                                        }
+                                    }
+
+                                    if (radarRunning || lastRadarEvent != null) {
+                                        HorizontalDivider()
+                                        val evt = lastRadarEvent
+                                        val lvl = (evt?.fieldLevel ?: 0).coerceIn(0, 7)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            for (bar in 1..7) {
+                                                val active = bar <= lvl
+                                                val barColor = when {
+                                                    !active -> MaterialTheme.colorScheme.surfaceVariant
+                                                    bar == 1 -> Color(0xFFF59E0B)
+                                                    bar in 2..3 -> Color(0xFF22C55E)
+                                                    else -> MaterialTheme.colorScheme.error
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(14.dp)
+                                                        .background(barColor, RoundedCornerShape(6.dp)),
+                                                )
+                                            }
+                                        }
+
+                                        if (evt == null) {
+                                            Text(
+                                                text = stringResource(R.string.rf_radar_waiting),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        } else {
+                                            val zoneText = when (evt.zone) {
+                                                RfFieldZone.TOO_WEAK -> stringResource(R.string.rf_radar_zone_weak, lvl)
+                                                RfFieldZone.SWEET_SPOT -> stringResource(R.string.rf_radar_zone_sweet, lvl)
+                                                RfFieldZone.OVER_SATURATED -> stringResource(R.string.rf_radar_zone_saturated, lvl)
+                                                null -> ""
+                                            }
+                                            val zoneColor = when (evt.zone) {
+                                                RfFieldZone.SWEET_SPOT -> Color(0xFF16A34A)
+                                                RfFieldZone.OVER_SATURATED -> MaterialTheme.colorScheme.error
+                                                RfFieldZone.TOO_WEAK -> Color(0xFFD97706)
+                                                null -> MaterialTheme.colorScheme.onSurface
+                                            }
+                                            if (zoneText.isNotEmpty()) {
+                                                Text(
+                                                    text = zoneText,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = zoneColor,
+                                                )
+                                            }
+                                            val outcomeText = when (evt.outcome) {
+                                                RfPulseOutcome.SUCCESS_SELECTED -> stringResource(R.string.rf_radar_outcome_ok)
+                                                RfPulseOutcome.ABORTED_AFTER_SDD -> stringResource(R.string.rf_radar_outcome_abort_sdd)
+                                                RfPulseOutcome.ABORTED_EARLY -> stringResource(R.string.rf_radar_outcome_abort_early)
+                                                RfPulseOutcome.FIELD_ONLY -> stringResource(R.string.rf_radar_outcome_field)
+                                            }
+                                            Text(
+                                                text = buildString {
+                                                    append(outcomeText)
+                                                    evt.agcRawHex?.let { append(" (AGC 0x$it)") }
+                                                },
+                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                                color = if (evt.outcome == RfPulseOutcome.SUCCESS_SELECTED) {
+                                                    Color(0xFF16A34A)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                            val total = radarSuccessCount + radarAbortCount
+                                            val rate = if (total > 0) (radarSuccessCount * 100) / total else 0
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.rf_radar_stats,
+                                                    radarSuccessCount,
+                                                    radarAbortCount,
+                                                    rate,
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -998,13 +1250,21 @@ fun MimicTapApp(
                                 position = SegmentPosition.First,
                                 onClick = { showSettingsModal = true },
                             )
-                            SegmentedSwitchRow(
-                                title = stringResource(R.string.settings_liquid_glass),
-                                subtitle = stringResource(R.string.settings_liquid_glass_desc),
-                                checked = liquidGlassEnabled,
+                            val glassStyles = remember { GlassStyle.availableOn() }
+                            val effectiveGlassStyle = glassStyle.supportedOn()
+                            SegmentedGlassStyleRow(
+                                styles = glassStyles,
+                                selected = effectiveGlassStyle,
                                 position = SegmentPosition.Middle,
-                                onCheckedChange = onLiquidGlassChange,
+                                onSelected = onGlassStyleChange,
                             )
+                            AnimatedVisibility(visible = effectiveGlassStyle == GlassStyle.LIQUID) {
+                                SegmentedBlurSliderRow(
+                                    blur = glassBlur,
+                                    position = SegmentPosition.Middle,
+                                    onBlurPicked = onGlassBlurChange,
+                                )
+                            }
                             SegmentedActionRow(
                                 title = stringResource(R.string.settings_auto_restore),
                                 subtitle = stringResource(R.string.settings_auto_restore_desc),
@@ -1065,6 +1325,16 @@ fun MimicTapApp(
                                 onClick = { selectedTab = MimicTab.DIAGNOSTICS },
                             )
                             SegmentedSwitchRow(
+                                title = stringResource(R.string.settings_fg_passive_only),
+                                subtitle = stringResource(R.string.settings_fg_passive_only_desc),
+                                checked = foregroundPassiveOnly,
+                                position = SegmentPosition.Middle,
+                                onCheckedChange = { enabled ->
+                                    foregroundPassiveOnly = enabled
+                                    engine.snapshotStore.setForegroundPassiveOnlyEnabled(enabled)
+                                },
+                            )
+                            SegmentedSwitchRow(
                                 title = stringResource(R.string.settings_reapply_on_boot),
                                 subtitle = stringResource(R.string.settings_reapply_on_boot_desc),
                                 checked = reapplyOnBoot,
@@ -1106,8 +1376,34 @@ fun MimicTapApp(
             repository = repository,
             onDismiss = { editorVisible = false },
             onSave = { saved ->
+                val previous = editingCard
                 cards = repository.upsertCard(saved)
                 editorVisible = false
+                val nfcParamsChanged = previous != null &&
+                    (!previous.uidHex.equals(saved.uidHex, ignoreCase = true) ||
+                        previous.muteTypeF != saved.muteTypeF)
+                if (saved.id == activeCardId && nfcParamsChanged && !isBusy) {
+                    scope.launch {
+                        isBusy = true
+                        val parsed = UidValidator.parse(saved.uidHex)
+                        val res = if (parsed is UidValidationResult.Valid) {
+                            engine.applyUid(parsed.bytes, saved.muteTypeF, saved.id)
+                        } else {
+                            NciOperationResult.Failure(context.getString(R.string.shortcut_invalid_uid))
+                        }
+                        activeCardId = engine.snapshotStore.getActiveCardId()
+                        lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
+                        liveHardwareState = engine.readLiveHardwareState(cards)
+                        isBusy = false
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            when (res) {
+                                is NciOperationResult.Success -> res.message
+                                is NciOperationResult.Failure -> res.reason
+                            }
+                        )
+                    }
+                }
             },
         )
     }
@@ -1179,9 +1475,35 @@ fun MimicTapApp(
                 autoRestoreSec = it
                 engine.snapshotStore.setAutoRestoreSeconds(it)
             },
-            onBackendModeChange = {
-                backendMode = it
-                engine.snapshotStore.setBackendMode(it)
+            onBackendModeChange = { newMode ->
+                if (backendMode != newMode) {
+                    backendMode = newMode
+                    engine.snapshotStore.setBackendMode(newMode)
+                    val currentCard = activeCardId?.let { id -> cards.firstOrNull { it.id == id } }
+                    if (currentCard != null && !isBusy) {
+                        scope.launch {
+                            isBusy = true
+                            engine.restoreOriginalConfig()
+                            val parsed = UidValidator.parse(currentCard.uidHex)
+                            val res = if (parsed is UidValidationResult.Valid) {
+                                engine.applyUid(parsed.bytes, currentCard.muteTypeF, currentCard.id)
+                            } else {
+                                NciOperationResult.Failure(context.getString(R.string.shortcut_invalid_uid))
+                            }
+                            activeCardId = engine.snapshotStore.getActiveCardId()
+                            lastActiveBackend = engine.snapshotStore.getLastActiveBackend()
+                            liveHardwareState = engine.readLiveHardwareState(cards)
+                            isBusy = false
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                when (res) {
+                                    is NciOperationResult.Success -> res.message
+                                    is NciOperationResult.Failure -> res.reason
+                                }
+                            )
+                        }
+                    }
+                }
             },
             onDismiss = { showSettingsModal = false },
         )
@@ -1243,4 +1565,10 @@ private fun StatusChip(label: String, ok: Boolean) {
             )
         },
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

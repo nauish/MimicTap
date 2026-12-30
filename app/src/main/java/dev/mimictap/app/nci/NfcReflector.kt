@@ -30,8 +30,15 @@ data class OemTypeAProfile(
         val GOOGLE_T4T = OemTypeAProfile("google-t4t", laBitFrameSdd = 0x04, laPlatformConfig = 0x00)
         val CTS_TYPE_4A = OemTypeAProfile("cts-type-4a", laBitFrameSdd = 0x06, laPlatformConfig = 0x0C)
 
+        fun candidatesForManufacturer(manufacturer: String?): List<OemTypeAProfile> =
+            if ("google".equals(manufacturer, ignoreCase = true)) {
+                listOf(GOOGLE_T4T)
+            } else {
+                listOf(GOOGLE_T4T, CTS_TYPE_4A)
+            }
+
         fun forManufacturer(manufacturer: String?): OemTypeAProfile =
-            if ("google".equals(manufacturer, ignoreCase = true)) GOOGLE_T4T else CTS_TYPE_4A
+            candidatesForManufacturer(manufacturer).first()
     }
 }
 
@@ -256,38 +263,53 @@ object NfcReflector {
     fun emulateOemTypeATag(
         adapter: NfcAdapter,
         uid: ByteArray?,
-        profile: OemTypeAProfile = OemTypeAProfile.forManufacturer(Build.MANUFACTURER),
+        profile: OemTypeAProfile? = null,
     ): Boolean {
         val oem = getOemExtension(adapter)
         val method = requireMethod(oem.javaClass, "emulateNfcTechnologyATag", *EMULATE_TYPE_A_PARAM_TYPES)
         val enabled = uid != null
         val uidArg = uid?.copyOf() ?: ByteArray(4)
-        val res = invokeUnwrapping {
-            method.invoke(
-                oem,
-                enabled,
-                profile.laBitFrameSdd,
-                profile.laPlatformConfig,
-                profile.laSelInfo,
-                uidArg,
-                profile.liARatsTb1,
-                null,
-            )
+        val candidates = when {
+            profile != null -> listOf(profile)
+            !enabled -> listOf(OemTypeAProfile.forManufacturer(Build.MANUFACTURER))
+            else -> OemTypeAProfile.candidatesForManufacturer(Build.MANUFACTURER)
         }
-        return when (res) {
-            is Int -> {
-                val statusCode: Int = res
-                when (statusCode) {
-                    0 -> true
-                    1 -> throw IllegalStateException("NFC is disabled (OEM status 1)")
-                    2 -> throw IllegalStateException("NFC controller rejected Type-A emulation (OEM status 2)")
-                    else -> throw IllegalStateException("Unknown NFC OEM status: $statusCode")
-                }
+        var lastError: Throwable? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            val res = invokeUnwrapping {
+                method.invoke(
+                    oem,
+                    enabled,
+                    candidate.laBitFrameSdd,
+                    candidate.laPlatformConfig,
+                    candidate.laSelInfo,
+                    uidArg,
+                    candidate.liARatsTb1,
+                    null,
+                )
             }
-            is Boolean -> res
-            null -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: null")
-            else -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: $res")
+            when (res) {
+                is Int -> {
+                    val statusCode: Int = res
+                    when (statusCode) {
+                        0 -> return true
+                        1 -> throw IllegalStateException("NFC is disabled (OEM status 1)")
+                        2 -> {
+                            lastError = IllegalStateException(
+                                "NFC controller rejected Type-A emulation for ${candidate.name} (OEM status 2)"
+                            )
+                            if (index < candidates.lastIndex) continue
+                            throw lastError
+                        }
+                        else -> throw IllegalStateException("Unknown NFC OEM status: $statusCode")
+                    }
+                }
+                is Boolean -> return res
+                null -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: null")
+                else -> throw IllegalStateException("Unexpected emulateNfcTechnologyATag return: $res")
+            }
         }
+        throw (lastError ?: IllegalStateException("No OEM Type-A profiles available"))
     }
 
     private fun verifyPollingReturn(result: Any?, action: String) {
